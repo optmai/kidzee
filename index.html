@@ -173,6 +173,25 @@
   #pad button.go { background: #19b5a5; color: #fff; grid-column: span 2; }
   #pad button.del { background: #ff8a3c; }
   #dots { margin-top: 8px; font-size: 24px; letter-spacing: 6px; }
+  /* on a phone the question takes the whole screen */
+  body.phone #math { padding: 0; justify-content: center; }
+  body.phone #math .card { width: auto; margin: 0; position: absolute; inset: 8px 44px 14px; padding: 8px 24px 10px;
+                           display: flex; flex-direction: column; justify-content: space-between; }
+  body.phone #math h2 { font-size: 30px; margin: 0; }
+  body.phone #mText { font-size: 21px; margin: 2px 0; }
+  body.phone .qrow { flex: 1; min-height: 0; gap: 24px; }
+  body.phone .qrow img { height: 150px; }
+  body.phone #mQ { font-size: 88px; }
+  body.phone #mA { min-width: 160px; }
+  body.phone #mQ.mid { font-size: 62px; }
+  body.phone #mQ.long { font-size: 31px; line-height: 1.25; }
+  body.phone #mQ.long #mA { width: 220px; font-size: 54px; }
+  body.phone #mMsg { min-height: 56px; font-size: 24px; }
+  body.phone #mMsg.good { font-size: 30px; }
+  body.phone #pad { gap: 10px; }
+  body.phone #pad button { height: 72px; font-size: 38px; }
+  body.phone #mNext { font-size: 30px; padding: 12px 30px; align-self: center; }
+  body.phone #dots { margin-top: 4px; font-size: 28px; }
   .shake { animation: shake .35s; }
   @keyframes shake { 20% { transform: translateX(-10px); } 40% { transform: translateX(10px); }
                      60% { transform: translateX(-7px); } 80% { transform: translateX(7px); } }
@@ -402,7 +421,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-13';
+const BUILD = '2026-12-30-14';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3046,6 +3065,7 @@ function fit() {
   st.style.transform = `scale(${s})`;
   st.style.left = (sw - W * s) / 2 + 'px';
   st.style.top = (sh - VH * s) / 2 + 'px';
+  document.body.classList.toggle('phone', Math.min(sw, sh) < 500 && matchMedia('(hover: none) and (pointer: coarse)').matches);
   $('turn').classList.toggle('hidden', !(sh > sw && sw < 600 && matchMedia('(hover: none) and (pointer: coarse)').matches));   // only a real phone held upright, not a narrow window on a computer
 }
 // Keep the page still on touch screens: a finger drag only scrolls a list that really has more to show.
