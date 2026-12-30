@@ -399,8 +399,9 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-11';
-if (!window.claude && location.protocol.startsWith('http')) {
+const BUILD = '2026-12-30-12';
+function checkVersion() {
+  if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
     let seen = '';
@@ -410,6 +411,9 @@ if (!window.claude && location.protocol.startsWith('http')) {
     location.replace(location.pathname + '?v=' + v);
   }).catch(() => {});
 }
+checkVersion();
+// a game left open on the front page also picks up a new version, within a couple of minutes
+setInterval(() => { if (!document.hidden && typeof S === 'object' && S.state === 'title') checkVersion(); }, 120000);
 const cv = $('c'), g = cv.getContext('2d');
 const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -2372,7 +2376,8 @@ function giftPerson(p) {                                  // tap somebody to giv
 
 /* ---------- the online scoreboard: a Google Sheet that every device reads and writes ---------- */
 // SERVER_URL is the sheet's web app address. While it is empty the game only knows the players on this device.
-const SERVER_URL = 'https://script.google.com/macros/s/AKfycbxYZzcwig3YJ4giOvbhjFOck2KZei8937CYcmMup-FtxYQLCrB8DvAXiDllLYkvOdoG/exec';
+const SERVER_ADDR = 'https://script.google.com/macros/s/AKfycbxYZzcwig3YJ4giOvbhjFOck2KZei8937CYcmMup-FtxYQLCrB8DvAXiDllLYkvOdoG/exec';
+const SERVER_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : SERVER_ADDR;   // test copies on this computer stay off the real scoreboard
 const net = { players: null, ok: false, at: 0, busy: null, taken: [], clock: 0 };
 const isOnline = p => !!p && (p.i >= 0 || (p.seen > 0 && Date.now() + net.clock - p.seen < 75000));   // had the game open in the last minute or so
 function pid(i) {                                        // each account's own id on the scoreboard (the name can change, this cannot)
