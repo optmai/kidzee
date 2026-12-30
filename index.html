@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Journey to Earth">
@@ -10,6 +10,9 @@
 <meta name="claude:search" content="A space shooter and math practice game for grades 1 to 5. Pick a pilot, fly a spaceship from Planet Zib to Earth, zap bad guys and a boss, and solve math problems and story problems matched to kindergarten through 5th grade to pass each challenge. Stars earned buy new avatars, spaceship upgrades and pets that fly along, the boss and the bad guys level up after every win, each player can have an account and send gifts to other accounts, and parents can upload photos of a math book page for the questions. Cartoon style, dark starry background.">
 <style>
   html, body { margin: 0; height: 100%; background: #05061a; overflow: hidden; }
+  /* the page itself never moves: no dragging, bouncing or pinch-zoom on phones and tablets. Only the lists inside it scroll. */
+  html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; touch-action: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
+  .pick.many, #friendList, #boardRows, #giftItems, #acctMenu, #qText { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   body { font-family: "Chalkboard SE", "Comic Sans MS", "Marker Felt", system-ui, sans-serif; color: #1b1b1f;
          -webkit-user-select: none; user-select: none; }
   #stage { position: absolute; width: 960px; height: 540px; transform-origin: 0 0; overflow: hidden;
@@ -399,7 +402,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-12';
+const BUILD = '2026-12-30-13';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3045,6 +3048,17 @@ function fit() {
   st.style.top = (sh - VH * s) / 2 + 'px';
   $('turn').classList.toggle('hidden', !(sh > sw && sw < 600 && matchMedia('(hover: none) and (pointer: coarse)').matches));   // only a real phone held upright, not a narrow window on a computer
 }
+// Keep the page still on touch screens: a finger drag only scrolls a list that really has more to show.
+function scroller(el) {
+  for (; el && el !== document.body && el.nodeType === 1; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+  }
+  return null;
+}
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !scroller(e.target)) e.preventDefault(); }, { passive: false });
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+const unmove = () => { if (scrollX || scrollY) scrollTo(0, 0); };   // the keyboard can leave the page pushed up: put it back
+addEventListener('scroll', unmove); document.addEventListener('focusout', () => setTimeout(unmove, 80));
 addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 200));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
 fit();
