@@ -98,7 +98,7 @@
                    box-shadow: 0 2px 0 #1b1b1f; white-space: nowrap; }
   #people button.me { background: #ffd23c; }
   #boardBtn { background: #c9f3ec !important; } #ownerBtn { background: #ffe9a8 !important; }
-  #boardRows { display: grid; grid-template-columns: 34px 1fr 80px 110px 90px 92px; gap: 5px 8px; align-items: center;
+  #boardRows { max-height: 290px; overflow-y: auto; display: grid; grid-template-columns: 34px 1fr 80px 110px 90px 92px; gap: 5px 8px; align-items: center;
                font-size: 17px; text-align: left; margin: 8px 0; }
   #boardRows .head { font-size: 14px; font-weight: bold; color: #27348b; }
   #boardRows .who { display: flex; align-items: center; gap: 8px; font-weight: bold; }
@@ -346,7 +346,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-6';
+const BUILD = '2026-12-30-7';
 if (!window.claude && location.protocol.startsWith('http')) {
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
@@ -1207,7 +1207,7 @@ for (let i = 0; i < 110; i++) {
 
 function newGame(pilot) {
   S.pilot = pilot;
-  S.crew = [pilot];
+  S.crew = [pilot]; giftNews = '';
   store.set('pilot', pilot);                             // the avatar this player used last, for the leaderboard
   S.score = 0; S.hearts = maxHearts(); S.totalKills = 0; S.asked = 0; S.firstTry = 0; S.streak = 0;
   ship.x = 150; ship.y = 270; ship.inv = 0;
@@ -2166,68 +2166,63 @@ function showShop(note) {
 let shopMsg = '';
 function showShopSoon(note) { shopMsg = note; setTimeout(() => showShop(shopMsg), 0); }   // redraw after the purchase is saved
 /* ---------- gifts: give stars, avatars, pets or ship upgrades to another account ---------- */
-let giftTo = -1;
+let giftTo = null, giftBusy = false;                      // who gets the gift: one of everybody()
 function readList(k, who) { try { const v = JSON.parse(store.get(k, who) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function showGift(note) {
   S.state = 'gift';
   $('title').classList.add('hidden'); $('gift').classList.remove('hidden');
   $('giftNote').textContent = note || '';
-  const others = accounts.map((n, i) => i).filter(i => i !== current);
-  if (!others.includes(giftTo)) giftTo = others.length ? others[0] : -1;
+  const others = everybody().filter(p => p.i !== current);
+  const to = others.find(p => samePerson(p, giftTo)) || others[0] || null;
+  giftTo = to;
   const toBox = $('giftTo'), box = $('giftItems');
   toBox.textContent = ''; box.textContent = '';
-  if (giftTo < 0) {
+  if (!to) {
     $('giftNote').textContent = 'There is nobody to give to yet. Make another account first (the player button, top right).';
     return;
   }
   const label = document.createElement('b'); label.textContent = 'To:'; toBox.appendChild(label);
-  for (const i of others) {
+  const shown = others.slice(0, 12);
+  if (!shown.includes(to)) shown.unshift(to);
+  for (const p of shown) {
     const b = document.createElement('button');
-    b.textContent = accounts[i];
-    if (i === giftTo) b.className = 'on';
-    b.onclick = () => { giftTo = i; showGift(); };
+    b.textContent = p.name;
+    if (p === to) b.className = 'on';
+    b.onclick = () => { giftTo = p; showGift(); };
     toBox.appendChild(b);
   }
-  const who = accounts[giftTo];
-  const sent = what => { saveShop(); sfx.good(); showGift(`🎁 You sent ${what} to ${who}!`); };
-  const add = (text, act) => { const b = document.createElement('button'); b.textContent = text; b.onclick = act; box.appendChild(b); };
-  // stars
-  for (const n of [100, 500, 1000]) {
-    if (bank >= n) add(`⭐ ${n} stars`, () => {
-      bank -= n;
-      store.set('stars', Math.max(0, Math.floor(+store.get('stars', giftTo) || 0)) + n, giftTo);
-      sent(`${n} stars`);
+  const who = to.name, me = current;
+  // send one thing: it only leaves this account once it has really arrived (or the server has taken it)
+  const send = (kind, item, n, what, take) => {
+    if (giftBusy) return;
+    giftBusy = true;
+    if (to.i < 0) $('giftNote').textContent = 'Sending...';
+    const go = to.i >= 0 ? Promise.resolve(putIn(to.i, kind, item, n) ? 'ok' : 'has')
+                         : call({ a: 'gift', fromName: accounts[me], to: to.id, kind, item, n }).then(() => 'ok', () => 'lost');
+    go.then(r => {
+      giftBusy = false;
+      if (me !== current) return;
+      if (r === 'ok') { take(); saveShop(); sfx.good(); net.at = 0; }
+      if (S.state !== 'gift') return;
+      showGift(r === 'ok' ? `🎁 You sent ${what} to ${who}!` : r === 'has' ? `${who} already has ${what}.` : 'The server did not answer. Nothing was sent.');
     });
-  }
-  // avatars and pets: the other player must not have it already
-  for (const a of owned) add(`🧑‍🚀 ${NAMES[a]}`, () => {
-    const theirs = readList('owned', giftTo);
-    if (theirs.includes(a)) return showGift(`${who} already has ${NAMES[a]}.`);
+  };
+  const add = (text, act) => { const b = document.createElement('button'); b.textContent = text; b.onclick = act; box.appendChild(b); };
+  const stars = n => send('stars', '', n, `${n} stars`, () => { bank = Math.max(0, bank - n); });
+  for (const n of [100, 500, 1000]) if (bank >= n) add(`⭐ ${n} stars`, () => stars(n));
+  // avatars and pets that were bought (the free rank ones cannot be given away)
+  for (const a of owned) add(`🧑‍🚀 ${NAMES[a]}`, () => send('avatar', a, 1, NAMES[a], () => {
     owned = owned.filter(x => x !== a);
-    if (S.pilot === a) S.pilot = 'leo';
+    if (S.pilot === a) { S.pilot = 'leo'; store.set('pilot', 'leo'); }
     crew = crew.filter(w => w !== a);
-    theirs.push(a); store.set('owned', JSON.stringify(theirs), giftTo);
-    sent(NAMES[a]);
-  });
-  for (const k of pets) add(`🐾 ${PETS[k].name}`, () => {
-    const theirs = readList('pets', giftTo);
-    if (theirs.includes(k)) return showGift(`${who} already has ${PETS[k].name}.`);
+  }));
+  for (const k of pets) add(`🐾 ${PETS[k].name}`, () => send('pet', k, 1, PETS[k].name, () => {
     pets = pets.filter(x => x !== k);
     team = team.filter(x => x !== k);
-    theirs.push(k); store.set('pets', JSON.stringify(theirs), giftTo);
-    sent(PETS[k].name);
-  });
+  }));
   // spaceship upgrades go one level at a time
   for (const k in UPGRADES) {
-    if (ups[k] > 0) add(`${UPGRADES[k].icon} ${UPGRADES[k].name} (1 level)`, () => {
-      let theirs = {};
-      try { theirs = JSON.parse(store.get('ups', giftTo) || '{}') || {}; } catch (e) {}
-      const lv = Math.max(0, Math.floor(+theirs[k] || 0));
-      if (lv >= UPGRADES[k].cost.length) return showGift(`${who} already has the best ${UPGRADES[k].name}.`);
-      ups[k]--; theirs[k] = lv + 1;
-      store.set('ups', JSON.stringify(theirs), giftTo);
-      sent(`one level of ${UPGRADES[k].name}`);
-    });
+    if (ups[k] > 0) add(`${UPGRADES[k].icon} ${UPGRADES[k].name} (1 level)`, () => send('up', k, 1, to.i >= 0 ? `the best ${UPGRADES[k].name}` : `one level of ${UPGRADES[k].name}`, () => { ups[k] = Math.max(0, ups[k] - 1); }));
   }
   // "Other" at the bottom: type any number of stars to give
   if (bank >= 1) {
@@ -2237,16 +2232,14 @@ function showGift(note) {
       inp.id = 'giftAmount'; inp.inputMode = 'numeric'; inp.maxLength = 6; inp.autocomplete = 'off';
       inp.placeholder = `How many stars? (you have ${bank})`;
       go.textContent = '🎁 Send stars';
-      const send = () => {
+      const sendTyped = () => {
         const n = Math.floor(+inp.value.trim());
         if (!/^\d+$/.test(inp.value.trim()) || n < 1) return void ($('giftNote').textContent = 'Type a number of stars, like 250.');
         if (n > bank) return void ($('giftNote').textContent = `You only have ${bank} stars.`);
-        bank -= n;
-        store.set('stars', Math.max(0, Math.floor(+store.get('stars', giftTo) || 0)) + n, giftTo);
-        sent(`${n} stars`);
+        stars(n);
       };
-      go.onclick = send;
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+      go.onclick = sendTyped;
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') sendTyped(); });
       row.append(inp, go);
       box.lastChild.replaceWith(row);                      // the Other button turns into the typing box
       inp.focus(); row.scrollIntoView({ block: 'nearest' });
@@ -2265,26 +2258,127 @@ function person(i) {
   let u = {};
   try { u = JSON.parse(store.get('ups', i) || '{}') || {}; } catch (e) {}
   const has = readList('owned', i), av = store.get('pilot', i) || readList('avatar', i)[0];
-  return { i, name: accounts[i], level: playerLevel(store.get('trips', i)),
+  const t = Math.max(0, Math.floor(+store.get('trips', i) || 0));
+  return { i, id: SERVER_URL ? pid(i) : '', name: accounts[i], level: playerLevel(t), trips: t, owner: readOwners().includes(i),
+           best: Math.max(0, Math.floor(+store.get('best', i) || 0)),
            stars: Math.max(0, Math.floor(+store.get('stars', i) || 0)),
            things: has.length + readList('pets', i).length + Object.keys(UPGRADES).reduce((n, k) => n + Math.max(0, Math.floor(+u[k] || 0)), 0),
            avatar: av in NAMES && (av in RANK ? unlocked(av, i) : !(av in SHOP) || has.includes(av)) ? av : 'leo' };
 }
-const everybody = () => accounts.map((n, i) => person(i)).sort((a, b) => b.level - a.level || b.stars - a.stars || a.i - b.i);
-function giftPerson(i) {                                  // tap somebody to give them a gift
-  $('board').classList.add('hidden'); $('server').classList.add('hidden');
-  giftTo = i; showGift();
+// everybody: the players on this device, plus (when the online scoreboard answers) the players on every other device
+function everybody() {
+  const here = accounts.map((n, i) => person(i)), ids = new Set(here.map(p => p.id));
+  const away = (net.players || []).filter(p => !ids.has(p.id));
+  return [...here, ...away].sort((a, b) => b.level - a.level || b.stars - a.stars || a.name.localeCompare(b.name));
 }
+const samePerson = (a, b) => !!a && !!b && (a.i >= 0 || b.i >= 0 ? a.i === b.i : a.id === b.id);
+function giftPerson(p) {                                  // tap somebody to give them a gift
+  $('board').classList.add('hidden'); $('server').classList.add('hidden');
+  giftTo = p; showGift();
+}
+
+/* ---------- the online scoreboard: a Google Sheet that every device reads and writes ---------- */
+// SERVER_URL is the sheet's web app address. While it is empty the game only knows the players on this device.
+const SERVER_URL = '';
+const net = { players: null, ok: false, at: 0, busy: null, taken: [] };
+function pid(i) {                                        // each account's own id on the scoreboard (the name can change, this cannot)
+  let v = store.get('pid', i);
+  if (!/^p[a-z0-9]{15}$/.test(v || '')) {
+    const a = new Uint8Array(15);
+    try { crypto.getRandomValues(a); } catch (e) { for (let k = 0; k < 15; k++) a[k] = Math.random() * 256; }
+    v = 'p' + [...a].map(x => (x % 36).toString(36)).join('');
+    store.set('pid', v, i);
+  }
+  return v;
+}
+function call(body) {
+  return fetch(SERVER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(r => r.json()).then(d => { if (!d || !d.ok || !Array.isArray(d.players)) throw new Error('server'); return d; });
+}
+const num = (v, max) => { v = Math.floor(+v); return v > 0 ? Math.min(v, max) : 0; };
+function takeIn(d) {                                     // remember what the scoreboard said (it is somebody else's text: clean every value)
+  const mine = accounts.map((n, i) => pid(i));
+  net.players = d.players.filter(p => p && /^p[a-z0-9]{15}$/.test(p.id) && typeof p.name === 'string' && p.name.trim()).slice(0, 2000).map(p => ({
+    i: mine.indexOf(p.id), id: p.id, name: p.name.replace(/\s+/g, ' ').trim().slice(0, 12), level: num(p.level, 1e12) || 1, stars: num(p.stars, 1e12),
+    things: num(p.things, 1000), trips: num(p.trips, 1e12), best: '', avatar: p.avatar in NAMES ? p.avatar : 'leo', owner: !!p.owner, ownerAt: +p.ownerAt || 0 }));
+  net.ok = true; net.at = Date.now();
+  // the scoreboard decides who the two owners are
+  memSet('dm_owners', JSON.stringify(net.players.filter(p => p.owner && p.i >= 0).map(p => p.i)));
+}
+// gifts from other devices wait in an inbox until the front page is showing, then they are opened
+function openInbox() {
+  let box = [];
+  try { box = JSON.parse(mem.dm_inbox || '[]'); } catch (e) {}
+  if (!Array.isArray(box) || !box.length) return;
+  memSet('dm_inbox', '[]');
+  const news = [];
+  for (const g of box) {
+    const i = accounts.findIndex((n, k) => pid(k) === g.to);
+    if (i < 0 || !g) continue;
+    const n = num(g.n, 999999), item = String(g.item || ''), from = String(g.fromName || 'A friend').slice(0, 12);
+    const worth = g.kind === 'avatar' ? SHOP[item] : g.kind === 'pet' && !(item in RANK) ? (PETS[item] || {}).cost : g.kind === 'up' ? (UPGRADES[item] || { cost: [] }).cost[0] : 0;
+    let what = '';
+    if (g.kind === 'stars' && n) { putIn(i, 'stars', '', n); what = `${n} stars`; }
+    else if (worth && putIn(i, g.kind, item, 1)) what = g.kind === 'avatar' ? NAMES[item] : g.kind === 'pet' ? PETS[item].name : `one level of ${UPGRADES[item].name}`;
+    else if (worth) { putIn(i, 'stars', '', worth); what = `${worth} stars`; }      // they already had it: they get its price in stars
+    if (what) news.push(`🎁 ${from} sent ${i === current ? 'you' : accounts[i]} ${what}!`);
+  }
+  if (news.length) { giftNews = news.slice(-2).join(' '); loadAccount(); }
+}
+let giftNews = '';
+// put a gift into an account on this device. false = they already have it (or it is not a real thing)
+function putIn(i, kind, item, n) {
+  if (kind === 'stars') { store.set('stars', Math.max(0, Math.floor(+store.get('stars', i) || 0)) + n, i); return true; }
+  if (kind === 'avatar' || kind === 'pet') {
+    if (kind === 'avatar' ? !(item in SHOP) : !(item in PETS) || item in RANK) return false;
+    const key = kind === 'avatar' ? 'owned' : 'pets', theirs = readList(key, i);
+    if (theirs.includes(item)) return false;
+    theirs.push(item); store.set(key, JSON.stringify(theirs), i);
+    return true;
+  }
+  if (kind === 'up' && item in UPGRADES) {
+    let theirs = {};
+    try { theirs = JSON.parse(store.get('ups', i) || '{}') || {}; } catch (e) {}
+    const lv = Math.max(0, Math.floor(+theirs[item] || 0));
+    if (lv >= UPGRADES[item].cost.length) return false;
+    theirs[item] = lv + 1; store.set('ups', JSON.stringify(theirs), i);
+    return true;
+  }
+  return false;
+}
+const MENUS = { title: () => showTitle(), server: () => showServer(), board: () => showBoard(), owners: () => showOwners() };
+// send this device's players to the scoreboard and get everybody back. Not more often than every 20 seconds (5 when asked for).
+function sync(now) {
+  if (!SERVER_URL) return;
+  if (net.busy || Date.now() - net.at < (now ? 5000 : 20000)) return;
+  const body = { a: 'sync', players: accounts.map((n, i) => { const p = person(i); return { id: p.id, name: p.name, level: p.level, stars: p.stars, things: p.things, avatar: p.avatar, trips: p.trips }; }) };
+  if (!mem.dm_net_claimed) body.claim = readOwners().map(i => pid(i));
+  net.busy = call(body).then(d => {
+    memSet('dm_net_claimed', '1');
+    if (Array.isArray(d.gifts) && d.gifts.length) {
+      let box = [];
+      try { box = JSON.parse(mem.dm_inbox || '[]'); } catch (e) {}
+      memSet('dm_inbox', JSON.stringify((Array.isArray(box) ? box : []).concat(d.gifts.slice(0, 200))));
+    }
+    net.taken = Array.isArray(d.taken) ? d.taken : [];
+    takeIn(d);
+  }, () => { net.ok = false; net.at = Date.now(); }).then(() => { net.busy = null; if (MENUS[S.state]) MENUS[S.state](); });
+}
+const nameUsedOnline = (name, i) => (net.players || []).some(p => p.i !== i && p.i < 0 && p.name.toLowerCase() === name.toLowerCase());
 function showServer() {                                  // the Server Players button: everybody, with a gift button each
   S.state = 'server';
   $('title').classList.add('hidden'); $('server').classList.remove('hidden');
-  const box = $('serverList');
+  sync(true);
+  const all = everybody(), box = $('serverList');
+  $('serverNote').textContent = !SERVER_URL ? 'Everybody on this device. Tap 🎁 to give someone a gift.'
+    : net.ok ? `Everybody on the server: ${all.length} player${all.length === 1 ? '' : 's'} from every device. Tap 🎁 to give someone a gift.`
+    : net.busy ? 'Looking for players on the server...' : 'The server did not answer, so this list may be old or only this device.';
   box.textContent = '';
-  for (const p of everybody()) {
+  for (const p of all.slice(0, 200)) {
     const me = p.i === current, pic = document.createElement('img');
     pic.src = img[p.avatar].src; pic.alt = '';
-    box.appendChild(shopItem(me ? 'item own' : 'item', pic, (readOwners().includes(p.i) ? '👑 ' : '') + p.name, `Level ${p.level} · ⭐ ${p.stars}`,
-      me ? 'This is you' : '🎁 Gift', '', me ? null : () => giftPerson(p.i)));
+    box.appendChild(shopItem(me ? 'item own' : 'item', pic, (p.owner ? '👑 ' : '') + p.name, `Level ${p.level} · ⭐ ${p.stars}`,
+      me ? 'This is you' : '🎁 Gift', '', me ? null : () => giftPerson(p)));
   }
 }
 $('serverBtn').onclick = () => showServer();
@@ -2292,20 +2386,21 @@ $('serverBack').onclick = () => { $('server').classList.add('hidden'); showTitle
 function showBoard(note) {
   S.state = 'board';
   $('title').classList.add('hidden'); $('board').classList.remove('hidden');
-  $('boardNote').textContent = note || '';
+  sync(true);
+  $('boardNote').textContent = note || (!SERVER_URL || net.ok ? '' : net.busy ? 'Looking for players on the server...' : 'The server did not answer, so this list may be old.');
   const box = $('boardRows');
   box.textContent = '';
   const cell = (text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; box.appendChild(d); return d; };
   for (const h of ['', 'Player', 'Level', '⭐ Stars', '🛍️ Things', '']) cell(h, 'head');
-  everybody().forEach((p, n) => {
+  everybody().slice(0, 100).forEach((p, n) => {
     const me = p.i === current;
     cell(['🥇', '🥈', '🥉'][n] || n + 1 + '.');
     const who = cell('', me ? 'who me' : 'who'), pic = document.createElement('img');
     pic.src = img[p.avatar].src; pic.alt = '';
-    who.append(pic, (readOwners().includes(p.i) ? '👑 ' : p.level >= 300 ? '⚔️ ' : p.level >= 150 ? '🛡️ ' : '') + p.name + (me ? ' (you)' : ''));
+    who.append(pic, (p.owner ? '👑 ' : p.level >= 300 ? '⚔️ ' : p.level >= 150 ? '🛡️ ' : '') + p.name + (me ? ' (you)' : ''));
     cell('Lv ' + p.level); cell('⭐ ' + p.stars); cell(String(p.things));
     const last = cell('');
-    if (!me) { const b = document.createElement('button'); b.textContent = '🎁 Gift'; b.onclick = () => giftPerson(p.i); last.appendChild(b); }
+    if (!me) { const b = document.createElement('button'); b.textContent = '🎁 Gift'; b.onclick = () => giftPerson(p); last.appendChild(b); }
   });
 }
 $('boardBtn').onclick = () => showBoard();
@@ -2313,9 +2408,7 @@ $('boardBtn').onclick = () => showBoard();
 $('boardSave').onclick = () => {
   const safe = t => { t = String(t); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
   const rows = [['Rank', 'Player', 'Level', 'Stars', 'Things bought', 'Trips to Earth', 'Best score', 'Owner']];
-  const own = readOwners();
-  everybody().forEach((p, n) => rows.push([n + 1, p.name, p.level, p.stars, p.things, Math.max(0, Math.floor(+store.get('trips', p.i) || 0)),
-                                           Math.max(0, Math.floor(+store.get('best', p.i) || 0)), own.includes(p.i) ? 'yes' : '']));
+  everybody().forEach((p, n) => rows.push([n + 1, p.name, p.level, p.stars, p.things, p.trips, p.best, p.owner ? 'yes' : '']));
   const day = new Date(), name = `journey-to-earth-scores-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.csv`;
   const text = '\ufeff' + rows.map(r => r.map(safe).join(',')).join('\r\n');
   if (window.claude && window.claude.use) {              // on the Claude page, files are saved through Claude
@@ -2336,35 +2429,58 @@ $('boardBack').onclick = () => { $('board').classList.add('hidden'); showTitle()
 function showOwners(said) {
   S.state = 'owners';
   $('title').classList.add('hidden'); $('owners').classList.remove('hidden');
-  const own = readOwners(), mine = own.includes(current);
+  sync(true);
+  const own = everybody().filter(p => p.owner).sort((a, b) => (a.ownerAt || 0) - (b.ownerAt || 0)).slice(0, 2), mine = readOwners().includes(current);
   $('ownNote').textContent = said || (mine ? `👑 ${accounts[current]}, you are an owner!` : own.length ? 'These are the owners.' : 'Nobody is an owner yet.');
   $('ownJoin').classList.toggle('hidden', mine || own.length >= 2);    // becoming an owner takes a press, so it cannot happen by accident
   $('ownQuit').classList.toggle('hidden', !mine);
   const box = $('ownList');
   box.textContent = '';
-  for (const i of own) {
-    const p = person(i), item = document.createElement('div'), pic = document.createElement('img'), lv = document.createElement('small');
+  for (const p of own) {
+    const item = document.createElement('div'), pic = document.createElement('img'), lv = document.createElement('small');
     item.className = 'item own'; pic.src = img[p.avatar].src; pic.alt = '';
     lv.textContent = `Flies as ${NAMES[p.avatar]} · Level ${p.level}`; lv.style.minHeight = '0';
     item.append(pic, '👑 ' + p.name, lv);
     box.appendChild(item);
   }
   $('ownMore').textContent = own.length < 2 ? `${2 - own.length === 2 ? 'Two owner spots are' : 'One owner spot is'} still open. The first players to press "Become an owner" get them!`
-                                            : 'Both owner spots are taken.';
+                                            : 'Both owner spots are taken. Nobody else can become an owner.';
 }
-$('ownJoin').onclick = () => {
-  const own = readOwners();
-  if (own.length >= 2 || own.includes(current)) return showOwners();
-  own.push(current); memSet('dm_owners', JSON.stringify(own));
+function ownerNow() {
   grant('owner'); sfx.good();
   showOwners(`👑 ${accounts[current]}, you are an owner now! The Owner avatar, pet and spaceship core are yours for free.`);
-};
-$('ownQuit').onclick = () => {                           // give the spot back: the owner things go away with it
-  memSet('dm_owners', JSON.stringify(readOwners().filter(i => i !== current)));
+}
+function ownerGone() {
   crew = crew.filter(w => w !== 'owner'); team = team.filter(k => k !== 'owner');
   if (S.pilot === 'owner') { S.pilot = 'leo'; store.set('pilot', 'leo'); }
   saveShop(); refreshRank();
   showOwners(`${accounts[current]} is not an owner any more. The owner things are gone and the spot is open again.`);
+}
+let ownerBusy = false;
+function askOwner(on) {                                  // online: the scoreboard decides, so only two players in the whole world get a spot
+  if (ownerBusy) return;
+  ownerBusy = true; $('ownNote').textContent = 'Asking the server...';
+  const me = current;
+  call({ a: 'owner', id: pid(me), on }).then(d => {
+    ownerBusy = false; takeIn(d);
+    if (me !== current || S.state !== 'owners') return;
+    const mine = readOwners().includes(me);
+    if (on) mine ? ownerNow() : showOwners('Both owner spots were already taken.');
+    else mine ? showOwners() : ownerGone();
+  }, () => { ownerBusy = false; if (S.state === 'owners') showOwners('The server did not answer. Try again in a moment.'); });
+}
+$('ownJoin').onclick = () => {
+  const own = readOwners();
+  if (own.includes(current)) return showOwners();
+  if (SERVER_URL) return askOwner(true);
+  if (own.length >= 2) return showOwners();
+  own.push(current); memSet('dm_owners', JSON.stringify(own));
+  ownerNow();
+};
+$('ownQuit').onclick = () => {                           // give the spot back: the owner things go away with it
+  if (SERVER_URL) return askOwner(false);
+  memSet('dm_owners', JSON.stringify(readOwners().filter(i => i !== current)));
+  ownerGone();
 };
 $('ownerBtn').onclick = () => showOwners();
 $('ownBack').onclick = () => { $('owners').classList.add('hidden'); showTitle(); };
@@ -2400,8 +2516,8 @@ $('acctSave').onclick = () => {
   if (typeof editing !== 'number') return;
   const name = $('acctNewName').value.trim().replace(/\s+/g, ' ').slice(0, 12), old = accounts[editing];
   if (!name) return showAccounts('Type the new name first.');
-  if (accounts.some((n, i) => i !== editing && n.toLowerCase() === name.toLowerCase())) return showAccounts('That name is already used. Pick another one.');
-  accounts[editing] = name; saveAccounts();
+  if (accounts.some((n, i) => i !== editing && n.toLowerCase() === name.toLowerCase()) || nameUsedOnline(name, editing)) return showAccounts('That name is already used. Pick another one.');
+  accounts[editing] = name; saveAccounts(); net.at = 0;
   editing = null;
   showAccounts(name === old ? '' : `${old} is now called ${name}!`);
 };
@@ -2438,7 +2554,7 @@ $('acctBack').onclick = () => { editing = null; $('accounts').classList.add('hid
 $('acctAdd').onclick = () => {
   const name = $('acctName').value.trim().replace(/\s+/g, ' ').slice(0, 12);
   if (!name) return showAccounts('Type a name for the new player first.');
-  if (accounts.some(n => n.toLowerCase() === name.toLowerCase())) return showAccounts('That name is already used. Pick another one.');
+  if (accounts.some(n => n.toLowerCase() === name.toLowerCase()) || nameUsedOnline(name, -2)) return showAccounts('That name is already used. Pick another one.');
   if (accounts.length >= 6) return;
   accounts.push(name); current = accounts.length - 1;
   // a brand-new account always starts empty, even if something old was ever saved in its slot
@@ -2461,6 +2577,8 @@ $('goBtn').onclick = () => { $('story').classList.add('hidden'); newGame(S.pilot
 $('againBtn').onclick = () => { $('win').classList.add('hidden'); showTitle(); };
 function showTitle() {
   S.state = 'title'; S.stage = 0; bits = []; pops = [];
+  openInbox();
+  crew = crew.filter(w => owned.includes(w) || unlocked(w)); team = team.filter(k => pets.includes(k) || unlocked(k));
   const best = +store.get('best') || 0;
   $('acctBtn').textContent = '👤 ' + accounts[current] + ' ▾';
   refreshRank();
@@ -2481,6 +2599,9 @@ function showTitle() {
   row.style.setProperty('--w', Math.min(126, Math.floor((684 - gap * (n - 1)) / n)) + 'px');
   $('qMode').textContent = (custom.length ? `Using ${custom.length} question${custom.length > 1 ? 's' : ''} from your book`
                                           : `Using random ${ORD[S.grade]} questions`) + (best ? ` · Best score so far: ${best}` : '');
+  if (SERVER_URL && net.taken.includes(pid(current))) $('qMode').textContent = `⚠️ Another player on the server is already called ${accounts[current]}. Change your name (top right) to join the server.`;
+  else if (giftNews) $('qMode').textContent = giftNews;
+  sync();
   $('title').classList.remove('hidden');
 }
 // when the published page is updated while open, keep the parent's questions
