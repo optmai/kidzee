@@ -2273,7 +2273,7 @@ function fit() {
   st.style.transform = `scale(${s})`;
   st.style.left = (sw - W * s) / 2 + 'px';
   st.style.top = (sh - VH * s) / 2 + 'px';
-  $('turn').classList.toggle('hidden', !(sh > sw && sw < 600));     // a phone held upright is too narrow to play
+  $('turn').classList.toggle('hidden', !(sh > sw && sw < 600 && matchMedia('(hover: none) and (pointer: coarse)').matches));   // only a real phone held upright, not a narrow window on a computer
 }
 addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 200));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
