@@ -236,6 +236,8 @@
       <p id="ownNote"></p>
       <div class="pick" id="ownList"></div>
       <p id="ownMore" style="font-size:16px"></p>
+      <button class="small hidden" id="ownJoin">👑 Become an owner</button>
+      <button class="small hidden" id="ownQuit" style="background:#ffd9e8">Stop being an owner</button>
       <button class="small" id="ownBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
@@ -2282,17 +2284,13 @@ function showBoard(note) {
 }
 $('boardBtn').onclick = () => showBoard();
 $('boardBack').onclick = () => { $('board').classList.add('hidden'); showTitle(); };
-function showOwners() {
+function showOwners(said) {
   S.state = 'owners';
   $('title').classList.add('hidden'); $('owners').classList.remove('hidden');
-  const own = readOwners();
-  let note = own.includes(current) ? `👑 ${accounts[current]}, you are an owner!` : 'These are the owners.';
-  if (own.length < 2 && !own.includes(current)) {
-    own.push(current); memSet('dm_owners', JSON.stringify(own));
-    grant('owner');
-    note = `👑 ${accounts[current]}, you are an owner now! The Owner avatar, pet and spaceship core are yours for free.`; sfx.good();
-  }
-  $('ownNote').textContent = note;
+  const own = readOwners(), mine = own.includes(current);
+  $('ownNote').textContent = said || (mine ? `👑 ${accounts[current]}, you are an owner!` : own.length ? 'These are the owners.' : 'Nobody is an owner yet.');
+  $('ownJoin').classList.toggle('hidden', mine || own.length >= 2);    // becoming an owner takes a press, so it cannot happen by accident
+  $('ownQuit').classList.toggle('hidden', !mine);
   const box = $('ownList');
   box.textContent = '';
   for (const i of own) {
@@ -2302,9 +2300,23 @@ function showOwners() {
     item.append(pic, '👑 ' + p.name, lv);
     box.appendChild(item);
   }
-  $('ownMore').textContent = own.length < 2 ? 'One owner spot is still open. The next player who opens this panel gets it!'
+  $('ownMore').textContent = own.length < 2 ? `${2 - own.length === 2 ? 'Two owner spots are' : 'One owner spot is'} still open. The first players to press "Become an owner" get them!`
                                             : 'Both owner spots are taken.';
 }
+$('ownJoin').onclick = () => {
+  const own = readOwners();
+  if (own.length >= 2 || own.includes(current)) return showOwners();
+  own.push(current); memSet('dm_owners', JSON.stringify(own));
+  grant('owner'); sfx.good();
+  showOwners(`👑 ${accounts[current]}, you are an owner now! The Owner avatar, pet and spaceship core are yours for free.`);
+};
+$('ownQuit').onclick = () => {                           // give the spot back: the owner things go away with it
+  memSet('dm_owners', JSON.stringify(readOwners().filter(i => i !== current)));
+  crew = crew.filter(w => w !== 'owner'); team = team.filter(k => k !== 'owner');
+  if (S.pilot === 'owner') { S.pilot = 'leo'; store.set('pilot', 'leo'); }
+  saveShop(); refreshRank();
+  showOwners(`${accounts[current]} is not an owner any more. The owner things are gone and the spot is open again.`);
+};
 $('ownerBtn').onclick = () => showOwners();
 $('ownBack').onclick = () => { $('owners').classList.add('hidden'); showTitle(); };
 $('giftBack').onclick = () => { $('gift').classList.add('hidden'); showTitle(); };
