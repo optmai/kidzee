@@ -110,6 +110,18 @@
   #friendList button { font-size: 15px; font-weight: bold; padding: 2px 10px; border-width: 3px; background: #c9f3ec; box-shadow: 0 2px 0 #1b1b1f; }
   #friendList button.no { background: #ffd9e8; }
   #friendList i { font-size: 15px; color: #555; }
+  #friendList button.fight { background: #ffd23c; }
+  #brawlAsk { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 8; background: #fffdf6; border: 4px solid #1b1b1f;
+              border-radius: 16px; box-shadow: 0 5px 0 rgba(0,0,0,.35); padding: 6px 12px; display: flex; gap: 10px; align-items: center;
+              font-size: 17px; white-space: nowrap; }
+  #brawlAsk button, #brawlQ button { font-size: 17px; font-weight: bold; padding: 3px 14px; border-width: 3px; }
+  #brawlNo { background: #ffd9e8; }
+  #brawlQ { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4; background: #fffdf6; border: 4px solid #1b1b1f;
+            border-radius: 16px; padding: 6px 14px; display: flex; gap: 12px; align-items: center; font-size: 24px; white-space: nowrap; }
+  #brawlQ small { font-size: 13px; }
+  #brawlQBtns { display: flex; gap: 8px; }
+  #brawlQ button { font-size: 22px; min-width: 64px; background: #cfe0ff; }
+  #brawlQuit { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 4; background: #fffdf6; font-size: 13px; padding: 2px 10px; border-width: 3px; }
   #people button { flex: none; font-size: 15px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #fff;
                    box-shadow: 0 2px 0 #1b1b1f; white-space: nowrap; }
   #people button.me { background: #ffd23c; }
@@ -249,6 +261,17 @@
     </div>
   </div>
 
+  <div id="brawlAsk" class="hidden"><b id="brawlAskText"></b><button id="brawlYes">⚔️ Fight!</button><button id="brawlNo">✖</button></div>
+  <div id="brawlQ" class="hidden"><small>Power-up!</small><b id="brawlQText"></b><span id="brawlQBtns"></span></div>
+  <button id="brawlQuit" class="hidden">🏳️ Give up</button>
+  <div id="brawlOver" class="screen hidden">
+    <div class="card" style="width:520px">
+      <h2 id="brawlOverTitle"></h2>
+      <p id="brawlOverText"></p>
+      <button class="big" id="brawlBack">OK</button>
+    </div>
+  </div>
+
   <div id="friends" class="screen hidden">
     <div class="card" style="width:700px">
       <h2>👫 Friends</h2>
@@ -376,7 +399,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-10';
+const BUILD = '2026-12-30-11';
 if (!window.claude && location.protocol.startsWith('http')) {
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
@@ -2013,7 +2036,8 @@ function draw(dt) {
     drawPlanet(120, 470, 150, 'zib'); drawPlanet(W - 80, 80, 46, 'earth');
     return;
   }
-  if (S.state === 'win') {
+  if (S.state === 'brawl') drawBrawl();
+  else if (S.state === 'win') {
     drawPlanet(W - 110, 290, 68, 'earth');
     if (Math.random() < .08) boom(rnd(80, W - 80), rnd(60, 260), ['#ffd23c', '#ff5d8f', '#7df9ff', '#6fdc5a'][R(0, 3)], 26);
   } else {
@@ -2050,7 +2074,7 @@ function draw(dt) {
   pops = pops.filter(p => p.life > 0);
   g.globalAlpha = 1;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  if (S.state === 'win') return;
+  if (S.state === 'win' || S.state === 'brawl') return;
 
   drawHUD();
   g.translate(0, PAD);
@@ -2092,7 +2116,7 @@ let playTick = 0;
 function tickPlay() {
   const now = Date.now(), dt = Math.min(2, Math.max(0, (now - playTick) / 1000));   // real seconds since the last look, however fast the screen redraws
   playTick = now;
-  if (play.until > now || S.paused || (S.state !== 'fly' && S.state !== 'math')) return;
+  if (play.until > now || S.paused || (S.state !== 'fly' && S.state !== 'math' && S.state !== 'brawl')) return;
   if (play.seen && now - play.seen >= REST_TIME * 1000) play.used = 0;      // nobody played for an hour: that was the break
   play.used += dt; play.seen = now;
   if (play.used < PLAY_LIMIT) {
@@ -2103,6 +2127,7 @@ function tickPlay() {
   memSet('dm_play', JSON.stringify(play));
   bank += Math.max(0, S.score || 0); S.score = 0; saveShop();               // keep the stars from the trip that was cut short
   M = null; enemies = []; shots = []; orbs = [];
+  if (brawl) { brawl = null; $('brawlQ').classList.add('hidden'); $('brawlQuit').classList.add('hidden'); }
   document.querySelectorAll('#stage .screen').forEach(el => el.classList.add('hidden'));
   showTitle(); showRest();
 }
@@ -2115,6 +2140,7 @@ function frame(now) {
   S.t += dt;
   tickPlay();
   if (S.state === 'fly' && !S.paused) updateFly(dt);
+  if (S.state === 'brawl') updateBrawl(dt);
   draw(dt);
   requestAnimationFrame(frame);
 }
@@ -2132,6 +2158,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (S.state === 'story' && k === 'Enter') return $('goBtn').click();
+  if (S.state === 'brawl' && k >= '1' && k <= '3' && !e.repeat) brawlAnswer(+k - 1);
   if (k === 'p' && S.state === 'fly') S.paused = !S.paused;
   keys[k] = true;
 });
@@ -2346,7 +2373,8 @@ function giftPerson(p) {                                  // tap somebody to giv
 /* ---------- the online scoreboard: a Google Sheet that every device reads and writes ---------- */
 // SERVER_URL is the sheet's web app address. While it is empty the game only knows the players on this device.
 const SERVER_URL = 'https://script.google.com/macros/s/AKfycbxYZzcwig3YJ4giOvbhjFOck2KZei8937CYcmMup-FtxYQLCrB8DvAXiDllLYkvOdoG/exec';
-const net = { players: null, ok: false, at: 0, busy: null, taken: [] };
+const net = { players: null, ok: false, at: 0, busy: null, taken: [], clock: 0 };
+const isOnline = p => !!p && (p.i >= 0 || (p.seen > 0 && Date.now() + net.clock - p.seen < 75000));   // had the game open in the last minute or so
 function pid(i) {                                        // each account's own id on the scoreboard (the name can change, this cannot)
   let v = store.get('pid', i);
   if (!/^p[a-z0-9]{15}$/.test(v || '')) {
@@ -2366,7 +2394,8 @@ function takeIn(d) {                                     // remember what the sc
   const mine = accounts.map((n, i) => pid(i));
   net.players = d.players.filter(p => p && /^p[a-z0-9]{15}$/.test(p.id) && typeof p.name === 'string' && p.name.trim()).slice(0, 2000).map(p => ({
     i: mine.indexOf(p.id), id: p.id, name: p.name.replace(/\s+/g, ' ').trim().slice(0, 12), level: num(p.level, 1e12) || 1, stars: num(p.stars, 1e12),
-    things: num(p.things, 1000), trips: num(p.trips, 1e12), best: '', avatar: p.avatar in NAMES ? p.avatar : 'leo', owner: !!p.owner, ownerAt: +p.ownerAt || 0 }));
+    things: num(p.things, 1000), trips: num(p.trips, 1e12), best: '', avatar: p.avatar in NAMES ? p.avatar : 'leo', owner: !!p.owner, ownerAt: +p.ownerAt || 0, seen: +p.seen || 0 }));
+  net.clock = (+d.now || Date.now()) - Date.now();          // how far the scoreboard's clock is from this device's
   net.ok = true; net.at = Date.now();
   // the scoreboard decides who the two owners are
   memSet('dm_owners', JSON.stringify(net.players.filter(p => p.owner && p.i >= 0).map(p => p.i)));
@@ -2382,6 +2411,17 @@ function openInbox() {
     const i = accounts.findIndex((n, k) => pid(k) === g.to);
     if (i < 0 || !g) continue;
     const n = num(g.n, 999999), item = String(g.item || ''), from = String(g.fromName || 'A friend').slice(0, 12);
+    if (g.kind === 'pet' && (item === 'brawl' || item === 'brawlyes' || item === 'brawlno')) {   // a battle challenge, or the answer to ours
+      const who = from.replace(/\s+/g, ' ').trim();
+      if (!who || i !== current) continue;
+      if (item === 'brawl') { if (!brawl) brawlAsk = { name: who, at: Date.now() }; }
+      else if (brawlWait && low(brawlWait.name) === low(who)) {
+        const foe = brawlWait.foe; brawlWait = null;
+        if (item === 'brawlyes') setTimeout(() => startBrawl(foe), 0);
+        else news.push(`⚔️ ${who} does not want to battle right now.`);
+      }
+      continue;
+    }
     if (g.kind === 'pet' && (item === 'friend' || item === 'friendyes')) {       // a friend request, or a "yes" to one of ours
       const who = from.replace(/\s+/g, ' ').trim(), whose = i === current ? 'your' : accounts[i] + "'s";
       if (!who) continue;
@@ -2499,8 +2539,8 @@ function friendSend(p, item, done) {
 function showFriends(note) {
   S.state = 'friends';
   $('title').classList.add('hidden'); $('friends').classList.remove('hidden');
-  sync(true); openInbox();
-  $('friendNote').textContent = note || '';
+  sync(true); openInbox(); showBrawlAsk();
+  $('friendNote').textContent = note || (brawlWait ? `⚔️ Waiting for ${brawlWait.name} to press Fight...` : '');
   const box = $('friendList'), all = everybody(), me = current;
   const friends = friendsOf(me), asks = namesIn('freq', me), sent = namesIn('fout', me);
   box.textContent = '';
@@ -2514,7 +2554,7 @@ function showFriends(note) {
     for (const [text, act, cls] of buttons) { const bt = document.createElement('button'); bt.textContent = text; bt.onclick = act; if (cls) bt.className = cls; r.appendChild(bt); }
     box.appendChild(r);
   };
-  const about = p => p ? `Level ${p.level} · ⭐ ${p.stars}` : 'not on the server right now';
+  const about = p => p ? `${isOnline(p) ? '🟢 online · ' : ''}Level ${p.level} · ⭐ ${p.stars}` : 'not on the server right now';
   if (asks.length) {
     head('Friend requests');
     for (const name of asks) {
@@ -2546,7 +2586,7 @@ function showFriends(note) {
   for (const f of friends) {
     const p = all.find(q => f.id && q.id === f.id) || findPlayer(f.name);
     row(p ? p.name : f.name, p, about(p), [
-      ...(p ? [['🎁 Gift', () => { $('friends').classList.add('hidden'); giftPerson(p); }]] : []),
+      ...(p ? [['⚔️ Battle', () => askBrawl(p), 'fight'], ['🎁 Gift', () => { $('friends').classList.add('hidden'); giftPerson(p); }]] : []),
       ['✖', () => { store.set('friends', JSON.stringify(friends.filter(x => x !== f))); showFriends(`${f.name} is not on your friend list any more.`); }, 'no']]);
   }
   box.querySelectorAll('button').forEach(b => { if (!b.onclick) b.disabled = true; });
@@ -2555,7 +2595,193 @@ $('friendBtn').onclick = () => { $('friendFind').value = ''; showFriends(); };
 $('friendFind').addEventListener('input', () => showFriends());
 $('friendBack').onclick = () => { $('friends').classList.add('hidden'); showTitle(); };
 // while the front page or the friend list is showing, look for news (requests, gifts) every half minute
-setInterval(() => { if ((S.state === 'title' || S.state === 'friends') && !document.hidden && document.activeElement !== $('friendFind')) sync(); }, 30000);
+// (every 5 seconds while waiting for a battle answer). While flying, a quiet check-in keeps this player shown as online.
+setInterval(() => {
+  if (document.hidden || S.state === 'brawl') return;
+  const menu = S.state === 'title' || S.state === 'friends';
+  if (brawlWait && Date.now() > brawlWait.until) { const n = brawlWait.name; brawlWait = null; if (S.state === 'friends') showFriends(`${n} did not answer the battle request.`); }
+  if (menu && document.activeElement !== $('friendFind')) sync(!!brawlWait);
+  else if (!menu && Date.now() - net.at > 45000) sync();
+  showBrawlAsk();
+}, 5000);
+
+/* ---------- brawl battle: two spaceships, two health bars, math questions for power-ups ---------- */
+// The challenge and the answer travel through the scoreboard like friend requests. During the fight the two devices
+// swap a tiny note about once a second: how much damage each has done, how much it healed, where its ship is.
+// Each player's own device decides when that player has lost.
+const BRAWL_HP = 300, BRAWL_WIN = 200, BRAWL_LOSE = 50;
+let brawl = null, brawlAsk = null, brawlWait = null;
+function askBrawl(p) {
+  if (p.i >= 0) return showFriends('A battle needs two devices. Ask a friend who plays on another device!');
+  if (brawlWait) return showFriends(`Still waiting for ${brawlWait.name} to answer.`);
+  friendSend(p, 'brawl', ok => {
+    if (!ok) return showFriends('The server did not answer. Try again in a moment.');
+    brawlWait = { name: p.name, foe: p, until: Date.now() + 90000 };
+    showFriends(`⚔️ Battle request sent to ${p.name}! Stay here: the battle starts when they press Fight.`);
+  });
+}
+function showBrawlAsk() {
+  if (brawlAsk && Date.now() - brawlAsk.at > 90000) brawlAsk = null;
+  const on = !!brawlAsk && !brawl && (S.state === 'title' || S.state === 'friends');
+  $('brawlAsk').classList.toggle('hidden', !on);
+  if (on) $('brawlAskText').textContent = `⚔️ ${brawlAsk.name} wants a brawl battle!`;
+}
+$('brawlYes').onclick = () => {
+  if (!brawlAsk) return;
+  const p = findPlayer(brawlAsk.name);
+  if (!p || p.i >= 0) { brawlAsk = null; return showBrawlAsk(); }
+  friendSend(p, 'brawlyes', ok => { if (ok) { brawlAsk = null; startBrawl(p); } });
+};
+$('brawlNo').onclick = () => {
+  if (!brawlAsk) return;
+  const p = findPlayer(brawlAsk.name);
+  brawlAsk = null; showBrawlAsk();
+  if (p && p.i < 0) friendSend(p, 'brawlno', () => {});
+};
+function startBrawl(foe) {
+  if (brawl || !foe) return;
+  document.querySelectorAll('#stage .screen').forEach(el => el.classList.add('hidden'));
+  brawlAsk = null; brawlWait = null; showBrawlAsk();
+  brawl = { foe: { id: foe.id, name: foe.name, avatar: foe.avatar }, me: pid(current), born: Date.now() + net.clock, dealt: 0, healed: 0, hp: BRAWL_HP,
+            their: { d: 0, h: 0, y: 270, s: 0, f: '' }, foeY: 270, heard: 0, started: false, over: '', flag: '', power: 0, rapid: 0,
+            q: null, qT: 5, shots: [], foeShots: [], foeCool: 0, cool: 0, hurt: 0, sentAt: 0, busy: false, t: 0, lost: 0 };
+  S.state = 'brawl'; S.paused = false; S.stage = 4; bits = []; pops = [];
+  ship.x = 150; ship.y = 270; ship.inv = 0; ptr.use = false;
+  $('brawlQuit').classList.remove('hidden');
+}
+function brawlTalk(b) {                                  // swap notes with the other device
+  b.busy = true; b.sentAt = Date.now();
+  const say = JSON.stringify({ b: b.born, d: Math.round(b.dealt), h: Math.round(b.healed), y: Math.round(ship.y), s: b.firing ? 1 : 0, f: b.flag });
+  fetch(SERVER_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'brawl', me: b.me, to: b.foe.id, say }) })
+    .then(r => r.json()).then(d => {
+      b.busy = false;
+      if (b !== brawl) return;
+      if (!d || typeof d.brawl !== 'string') { if (!b.over) endBrawl('old'); return; }
+      let t = null;
+      try { t = JSON.parse(d.brawl); } catch (e) {}
+      if (!t || typeof t !== 'object' || !(+t.b > b.born - 45000)) return;       // nothing yet, or a note left over from an older battle
+      b.heard = Date.now(); b.started = true;
+      b.their = { d: Math.max(b.their.d, num(t.d, 1e6)), h: Math.max(b.their.h, num(t.h, 1e6)), y: Math.max(60, Math.min(500, +t.y || 270)), s: t.s ? 1 : 0,
+                  f: t.f === 'l' || t.f === 'q' ? t.f : b.their.f };
+    }, () => { b.busy = false; });
+}
+function endBrawl(how) {                                 // how: won, lost, draw, left (they went away), gone (they never came), old (server too old)
+  const b = brawl;
+  if (!b || b.over) return;
+  b.over = how; b.sentAt = 0; b.q = null; $('brawlQ').classList.add('hidden'); $('brawlQuit').classList.add('hidden');
+  const prize = { won: BRAWL_WIN, left: BRAWL_WIN, lost: BRAWL_LOSE, draw: 100 }[how] || 0;
+  if (prize) { bank += prize; saveShop(); }
+  how === 'won' || how === 'left' ? sfx.win() : sfx.bad();
+  $('brawlOverTitle').textContent = { won: '🏆 You win!', left: '🏆 You win!', lost: 'You lost this one', draw: "It's a draw!", gone: 'No battle', old: 'No battle' }[how];
+  $('brawlOverText').textContent = { won: `You beat ${b.foe.name}!`, left: `${b.foe.name} left the battle.`, lost: `${b.foe.name} won this time. Good fight!`,
+    draw: `You and ${b.foe.name} knocked each other out at the same time!`, gone: `${b.foe.name} did not show up.`,
+    old: 'The battle server is not ready yet. Ask a grown-up to update the Google Sheet script.' }[how] + (prize ? ` You get ⭐ ${prize} stars.` : '');
+  $('brawlOver').classList.remove('hidden');
+}
+$('brawlBack').onclick = () => { brawl = null; $('brawlOver').classList.add('hidden'); net.at = 0; showTitle(); };
+$('brawlQuit').onclick = () => { if (brawl && !brawl.over) { brawl.flag = 'q'; endBrawl('lost'); } };
+function brawlQuestion(b) {
+  let q = null;
+  for (let k = 0; k < 30 && !q; k++) {
+    const c = GRADES[S.grade](2), m = c[R(0, c.length - 1)]();
+    if (m && typeof m.text === 'string' && m.text.length <= 14 && !m.text.includes('?') && Number.isInteger(+m.ans) && +m.ans >= 0) q = m;
+  }
+  if (!q) { const x = R(2, 9), y = R(2, 9); q = { text: `${x} + ${y}`, ans: x + y }; }
+  const ans = +q.ans, picks = new Set([ans]);
+  while (picks.size < 3) { const v = ans + R(-Math.max(3, Math.round(ans * .2)), Math.max(3, Math.round(ans * .2))); if (v >= 0) picks.add(v); }
+  b.q = { ans, picks: [...picks].sort(() => Math.random() - .5) };
+  $('brawlQText').textContent = q.text + ' = ?';
+  const box = $('brawlQBtns');
+  box.textContent = '';
+  b.q.picks.forEach((v, n) => { const bt = document.createElement('button'); bt.textContent = v; bt.title = `Key ${n + 1}`; bt.onclick = () => brawlAnswer(n); box.appendChild(bt); });
+  $('brawlQ').classList.remove('hidden');
+}
+function brawlAnswer(n) {
+  const b = brawl;
+  if (!b || b.over || !b.q || b.q.picks[n] === undefined) return;
+  const right = b.q.picks[n] === b.q.ans, was = b.q.ans;
+  b.q = null; b.qT = 5; $('brawlQ').classList.add('hidden');
+  if (!right) { sfx.bad(); return pop(ship.x + 40, ship.y - 60, `Oops! It was ${was}`, '#ff9c9c'); }
+  sfx.good();
+  const kind = b.hp < BRAWL_HP * .5 && Math.random() < .5 ? 2 : R(0, 2);
+  if (kind === 0) { b.power = 8; pop(ship.x + 40, ship.y - 60, '💥 Double damage!'); }
+  else if (kind === 1) { b.rapid = 8; pop(ship.x + 40, ship.y - 60, '⚡ Rapid fire!'); }
+  else { b.healed += Math.max(0, Math.min(40, BRAWL_HP - b.hp)); pop(ship.x + 40, ship.y - 60, '❤️ +40 health!', '#6fdc5a'); }
+}
+function updateBrawl(dt) {
+  const b = brawl, now = Date.now();
+  if (!b) return;
+  b.t += dt;
+  if (!b.busy && now - b.sentAt > (b.over ? 2500 : 900) && b.t < 900) brawlTalk(b);
+  // my health is what they have hit, plus what I healed
+  const hp = Math.max(0, Math.min(BRAWL_HP, BRAWL_HP - b.their.d + b.healed));
+  if (hp < b.hp - .5 && !b.over) { b.hurt = .5; S.shake = .2; sfx.hit(); boom(ship.x, ship.y, '#ff5d8f', 8); }
+  b.hp = hp;
+  b.foeY += (b.their.y - b.foeY) * Math.min(1, dt * 5);
+  b.hurt = Math.max(0, b.hurt - dt); b.power = Math.max(0, b.power - dt); b.rapid = Math.max(0, b.rapid - dt);
+  for (const z of b.shots) z.x += 720 * dt;
+  for (const z of b.foeShots) z.x -= 720 * dt;
+  b.foeShots = b.foeShots.filter(z => z.x > -30);
+  if (b.over) { b.shots = b.shots.filter(z => z.x < W + 30); return; }
+  if (!b.started) { if (b.t > 40) endBrawl('gone'); return; }
+  if (b.hp <= 0) { b.flag = 'l'; return endBrawl(b.their.f === 'l' ? 'draw' : 'lost'); }
+  if (b.their.f === 'l') return endBrawl('won');
+  if (b.their.f === 'q' || now - b.heard > 20000) return endBrawl('left');
+  // fly (the left half of the sky is mine) and zap
+  const dx = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0), dy = (keys.ArrowDown || keys.s ? 1 : 0) - (keys.ArrowUp || keys.w ? 1 : 0);
+  if (dx || dy) { ptr.use = false; const n = Math.hypot(dx, dy); ship.x += dx / n * 380 * dt; ship.y += dy / n * 380 * dt; }
+  else if (ptr.use) { const tx = ptr.x - ship.x, ty = ptr.y - ship.y, d = Math.hypot(tx, ty); if (d > 2) { const st = Math.min(d, 600 * dt); ship.x += tx / d * st; ship.y += ty / d * st; } }
+  ship.x = Math.max(90, Math.min(W / 2 - 90, ship.x)); ship.y = Math.max(110, Math.min(H - 110, ship.y));
+  b.cool -= dt; b.firing = !!(keys[' '] || ptr.down);
+  if (b.firing && b.cool <= 0) { b.shots.push({ x: ship.x + 84, y: ship.y + 12 }); b.cool = b.rapid > 0 ? .09 : .2; sfx.shoot(); }
+  const fx = W - 150;
+  b.shots = b.shots.filter(z => {
+    if (z.x < W + 30 && !(Math.abs(z.x - fx) < 80 && Math.abs(z.y - (b.foeY + 4)) < 46)) return z.x < W + 30;
+    if (z.x >= W + 30) return false;
+    const dmg = b.power > 0 ? 6 : 3;
+    b.dealt += dmg; boom(z.x, z.y, b.power > 0 ? '#ff8a3c' : '#ffd23c', 5);
+    return false;
+  });
+  // their zaps are drawn from what their device says: they fly toward my side of the sky
+  b.foeCool -= dt;
+  if (b.their.s && b.foeCool <= 0) { b.foeShots.push({ x: fx - 84, y: b.foeY + 12 }); b.foeCool = .2; }
+  // a math question for a power-up every few seconds
+  if (!b.q) { b.qT -= dt; if (b.qT <= 0) brawlQuestion(b); }
+}
+function drawBrawl() {
+  const b = brawl;
+  if (!b) return;
+  for (const z of b.shots) { g.beginPath(); g.roundRect(z.x - 14, z.y - 4, 28, 8, 4); g.fillStyle = b.power > 0 ? '#ff8a3c' : '#ffd23c'; g.fill(); ink(2); }
+  for (const z of b.foeShots) { g.beginPath(); g.roundRect(z.x - 14, z.y - 4, 28, 8, 4); g.fillStyle = '#ff5d8f'; g.fill(); ink(2); }
+  // the other player's ship, turned round to face me, with their avatar inside
+  const keep = { crew: S.crew, pilot: S.pilot, rk, ups: { ...ups } };
+  S.crew = [b.foe.avatar]; S.pilot = b.foe.avatar; rk = 0; for (const k in ups) ups[k] = 0;
+  g.save(); g.translate(W - 150, 0); g.scale(-1, 1);
+  if (b.started && b.over !== 'won' && b.over !== 'left') drawShip(0, b.foeY, S.t + 1.3, 0);
+  g.restore();
+  S.crew = keep.crew; S.pilot = keep.pilot; rk = keep.rk; Object.assign(ups, keep.ups);
+  if (b.over !== 'lost') drawShip(ship.x, ship.y, S.t, b.hurt);
+  // health bars and names
+  const foeHp = Math.max(0, Math.min(BRAWL_HP, BRAWL_HP - b.dealt + b.their.h));
+  const bar = (x, hp, name, right) => {
+    g.fillStyle = INK; g.beginPath(); g.roundRect(x - 3, 15, 306, 28, 10); g.fill();
+    g.fillStyle = '#3a3f55'; g.beginPath(); g.roundRect(x, 18, 300, 22, 8); g.fill();
+    const w = 300 * hp / BRAWL_HP;
+    if (w > 1) { g.fillStyle = hp > BRAWL_HP * .5 ? '#6fdc5a' : hp > BRAWL_HP * .25 ? '#ffd23c' : '#e8483f'; g.beginPath(); g.roundRect(right ? x + 300 - w : x, 18, w, 22, 8); g.fill(); }
+    g.font = 'bold 18px "Chalkboard SE","Comic Sans MS",sans-serif'; g.textAlign = right ? 'right' : 'left'; g.lineWidth = 4; g.strokeStyle = INK; g.fillStyle = '#fff';
+    const label = `${name}  ${Math.ceil(hp)}`, tx = right ? x + 300 : x;
+    g.strokeText(label, tx, 64); g.fillText(label, tx, 64);
+  };
+  bar(20, b.hp, accounts[current], false); bar(W - 320, foeHp, b.foe.name, true);
+  g.textAlign = 'center'; g.font = 'bold 26px "Marker Felt","Chalkboard SE",sans-serif'; g.fillStyle = '#ffd23c'; g.lineWidth = 5;
+  g.strokeText('⚔️', W / 2, 40); g.fillText('⚔️', W / 2, 40);
+  const ups2 = (b.power > 0 ? `💥 ${Math.ceil(b.power)}s  ` : '') + (b.rapid > 0 ? `⚡ ${Math.ceil(b.rapid)}s` : '');
+  if (ups2) { g.font = 'bold 17px "Chalkboard SE","Comic Sans MS",sans-serif'; g.textAlign = 'left'; g.strokeText(ups2, 20, 88); g.fillStyle = '#fff'; g.fillText(ups2, 20, 88); }
+  if (!b.started && !b.over) {
+    g.textAlign = 'center'; g.font = '34px "Marker Felt","Chalkboard SE",sans-serif'; g.fillStyle = '#fff'; g.lineWidth = 6;
+    g.strokeText(`Waiting for ${b.foe.name}...`, W / 2, 270); g.fillText(`Waiting for ${b.foe.name}...`, W / 2, 270);
+  }
+}
 $('serverBack').onclick = () => { $('server').classList.add('hidden'); showTitle(); };
 function showBoard(note) {
   S.state = 'board';
@@ -2755,6 +2981,7 @@ function showTitle() {
   crew = crew.filter(w => owned.includes(w) || unlocked(w)); team = team.filter(k => pets.includes(k) || unlocked(k));
   const best = +store.get('best') || 0;
   $('acctBtn').textContent = '👤 ' + accounts[current] + ' ▾';
+  showBrawlAsk();
   const asking = namesIn('freq', current).length;
   $('friendDot').textContent = asking; $('friendDot').classList.toggle('hidden', !asking);
   refreshRank();
