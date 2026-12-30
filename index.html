@@ -84,7 +84,7 @@
   #acctMenu button.new { background: #c9f3ec; }
   #acctList button { font-size: 17px; font-weight: bold; padding: 6px 14px; background: #fff; }
   #acctList button.on { background: #ffd23c; }
-  #acctName, #acctNewName { font: 17px "Chalkboard SE", "Comic Sans MS", sans-serif; border: 3px solid #1b1b1f; border-radius: 12px;
+  #acctName, #acctNewName, #friendFind { font: 17px "Chalkboard SE", "Comic Sans MS", sans-serif; border: 3px solid #1b1b1f; border-radius: 12px;
               padding: 6px 10px; width: 200px; -webkit-user-select: text; user-select: text; }
   #bankLine { font-size: 18px; color: #27348b; }
   .item.own { background: #c9f3ec; }
@@ -95,9 +95,21 @@
   #grades button.on { background: #ffd23c; }
   /* everybody who plays here, on the front page */
   #people { display: flex; align-items: center; gap: 8px; margin-top: 8px; border: 3px solid #1b1b1f; border-radius: 14px;
-            background: #eef2ff; padding: 5px 8px 7px; font-size: 18px; justify-content: center; gap: 12px; }
+            background: #eef2ff; padding: 5px 8px 7px; font-size: 18px; justify-content: center; gap: 10px; }
   #peopleList { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 5px; }
   #serverBtn { background: #cfe0ff !important; }
+  #friendBtn { background: #ffd9e8 !important; position: relative; }
+  #friendDot { position: absolute; right: -9px; top: -10px; min-width: 20px; height: 20px; border-radius: 12px; background: #e8201a; color: #fff;
+               font: bold 13px/20px system-ui, sans-serif; border: 2px solid #1b1b1f; text-align: center; padding: 0 3px; box-sizing: content-box; }
+  #friendList { max-height: 290px; overflow-y: auto; text-align: left; margin: 8px 0; }
+  #friendList h3 { margin: 8px 0 2px; font-size: 16px; color: #27348b; }
+  #friendList .frow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; font-size: 17px; }
+  #friendList .frow img { height: 34px; width: 28px; object-fit: contain; }
+  #friendList .frow b { flex: 1; }
+  #friendList .frow span { font-size: 14px; }
+  #friendList button { font-size: 15px; font-weight: bold; padding: 2px 10px; border-width: 3px; background: #c9f3ec; box-shadow: 0 2px 0 #1b1b1f; }
+  #friendList button.no { background: #ffd9e8; }
+  #friendList i { font-size: 15px; color: #555; }
   #people button { flex: none; font-size: 15px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #fff;
                    box-shadow: 0 2px 0 #1b1b1f; white-space: nowrap; }
   #people button.me { background: #ffd23c; }
@@ -201,6 +213,7 @@
         <button id="serverBtn">🌐 Server Players</button>
         <button id="boardBtn">🏆 Leaderboard</button>
         <button id="ownerBtn">👑 Owners</button>
+        <button id="friendBtn">👫 Friends<i id="friendDot" class="hidden"></i></button>
       </div>
       <p id="qMode"></p>
       <p id="bestLine"></p>
@@ -233,6 +246,16 @@
       <p id="serverNote">Everybody on the server. Tap 🎁 to give someone a gift.</p>
       <div class="pick many" id="serverList"></div>
       <button class="small" id="serverBack" style="background:#cfe0ff">◀ Back</button>
+    </div>
+  </div>
+
+  <div id="friends" class="screen hidden">
+    <div class="card" style="width:700px">
+      <h2>👫 Friends</h2>
+      <div class="row"><input id="friendFind" maxlength="12" placeholder="Search for a player's name" autocomplete="off" style="width:300px"></div>
+      <div id="friendList"></div>
+      <p id="friendNote" style="min-height:22px;font-weight:bold;color:#27348b"></p>
+      <button class="small" id="friendBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
 
@@ -353,7 +376,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-9';
+const BUILD = '2026-12-30-10';
 if (!window.claude && location.protocol.startsWith('http')) {
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
@@ -1986,7 +2009,7 @@ function draw(dt) {
   }
   g.globalAlpha = 1;
 
-  if (['title', 'story', 'parents', 'shop', 'accounts', 'gift', 'board', 'owners', 'server'].includes(S.state)) {
+  if (['title', 'story', 'parents', 'shop', 'accounts', 'gift', 'board', 'owners', 'server', 'friends'].includes(S.state)) {
     drawPlanet(120, 470, 150, 'zib'); drawPlanet(W - 80, 80, 46, 'earth');
     return;
   }
@@ -2359,6 +2382,14 @@ function openInbox() {
     const i = accounts.findIndex((n, k) => pid(k) === g.to);
     if (i < 0 || !g) continue;
     const n = num(g.n, 999999), item = String(g.item || ''), from = String(g.fromName || 'A friend').slice(0, 12);
+    if (g.kind === 'pet' && (item === 'friend' || item === 'friendyes')) {       // a friend request, or a "yes" to one of ours
+      const who = from.replace(/\s+/g, ' ').trim(), whose = i === current ? 'your' : accounts[i] + "'s";
+      if (!who) continue;
+      const r = item === 'friendyes' ? (addFriend(i, who), 'friends') : friendAsk(i, who);
+      if (r === 'friends') news.push(`👫 ${who} is ${whose} friend now!`);
+      else if (r === 'asked') news.push(`👫 ${who} wants to be ${whose} friend! Open Friends to answer.`);
+      continue;
+    }
     const worth = g.kind === 'avatar' ? SHOP[item] : g.kind === 'pet' && !(item in RANK) ? (PETS[item] || {}).cost : g.kind === 'up' ? (UPGRADES[item] || { cost: [] }).cost[0] : 0;
     let what = '';
     if (g.kind === 'stars' && n) { putIn(i, 'stars', '', n); what = `${n} stars`; }
@@ -2389,7 +2420,7 @@ function putIn(i, kind, item, n) {
   }
   return false;
 }
-const MENUS = { title: () => showTitle(), server: () => showServer(), board: () => showBoard(), owners: () => showOwners() };
+const MENUS = { title: () => showTitle(), server: () => showServer(), board: () => showBoard(), owners: () => showOwners(), friends: () => showFriends() };
 // send this device's players to the scoreboard and get everybody back. Not more often than every 20 seconds (5 when asked for).
 function sync(now) {
   if (!SERVER_URL) return;
@@ -2425,6 +2456,106 @@ function showServer() {                                  // the Server Players b
   }
 }
 $('serverBtn').onclick = () => showServer();
+
+/* ---------- friends: search for a player, ask to be friends, and answer the people who ask you ---------- */
+// Each account keeps its friends, the requests it got ('freq') and the requests it sent ('fout').
+// A request to another device travels through the scoreboard as a special gift, and is found by the sender's name.
+const low = t => String(t).toLowerCase();
+const friendsOf = i => readList('friends', i).filter(f => f && typeof f.name === 'string' && f.name).slice(0, 200);
+const namesIn = (k, i) => readList(k, i).filter(n => typeof n === 'string' && n).slice(-50);
+const findPlayer = name => everybody().find(p => low(p.name) === low(name));
+function addFriend(i, name) {
+  name = String(name).slice(0, 12);
+  const fr = friendsOf(i), p = findPlayer(name);
+  if (!fr.some(f => low(f.name) === low(name))) { fr.push({ name, id: p ? p.id : '' }); store.set('friends', JSON.stringify(fr), i); }
+  for (const k of ['freq', 'fout']) store.set(k, JSON.stringify(namesIn(k, i).filter(n => low(n) !== low(name))), i);
+}
+function friendAsk(i, name) {                            // account i was asked by `name`
+  name = String(name).slice(0, 12);
+  if (low(name) === low(accounts[i]) || friendsOf(i).some(f => low(f.name) === low(name))) return 'already';
+  if (namesIn('fout', i).some(n => low(n) === low(name))) { addFriend(i, name); return 'friends'; }   // they asked each other
+  const q = namesIn('freq', i);
+  if (q.some(n => low(n) === low(name))) return 'already';
+  q.push(name); store.set('freq', JSON.stringify(q), i);
+  return 'asked';
+}
+let friendBusy = false;
+// tell another player something about friendship: 'friend' = please be my friend, 'friendyes' = yes
+function friendSend(p, item, done) {
+  const me = current, mine = accounts[me];
+  if (p.i >= 0) {                                        // they play on this device
+    if (item === 'friend') friendAsk(p.i, mine); else addFriend(p.i, mine);
+    return done(true);
+  }
+  if (friendBusy) return;
+  if (!SERVER_URL || net.taken.includes(pid(me))) return showFriends('Pick your own name first (player button, top right), then you can make friends.');
+  friendBusy = true; $('friendNote').textContent = 'Sending...';
+  call({ a: 'gift', fromName: mine, to: p.id, kind: 'pet', item, n: 1 }).then(() => true, () => false).then(ok => {
+    friendBusy = false;
+    if (me !== current) return;
+    done(ok);
+  });
+}
+function showFriends(note) {
+  S.state = 'friends';
+  $('title').classList.add('hidden'); $('friends').classList.remove('hidden');
+  sync(true); openInbox();
+  $('friendNote').textContent = note || '';
+  const box = $('friendList'), all = everybody(), me = current;
+  const friends = friendsOf(me), asks = namesIn('freq', me), sent = namesIn('fout', me);
+  box.textContent = '';
+  const head = t => { const h = document.createElement('h3'); h.textContent = t; box.appendChild(h); };
+  const empty = t => { const e = document.createElement('i'); e.textContent = t; box.appendChild(e); };
+  const row = (name, p, info, buttons) => {
+    const r = document.createElement('div'), pic = document.createElement('img'), b = document.createElement('b'), sp = document.createElement('span');
+    r.className = 'frow'; pic.src = img[p ? p.avatar : 'leo'].src; pic.alt = '';
+    b.textContent = name; sp.textContent = info;
+    r.append(pic, b, sp);
+    for (const [text, act, cls] of buttons) { const bt = document.createElement('button'); bt.textContent = text; bt.onclick = act; if (cls) bt.className = cls; r.appendChild(bt); }
+    box.appendChild(r);
+  };
+  const about = p => p ? `Level ${p.level} · ⭐ ${p.stars}` : 'not on the server right now';
+  if (asks.length) {
+    head('Friend requests');
+    for (const name of asks) {
+      const p = findPlayer(name);
+      row(name, p, 'wants to be your friend', [
+        ['✔ Yes', () => { if (!p) return showFriends(`${name} cannot be found right now. Try again later.`);
+                          friendSend(p, 'friendyes', ok => { if (!ok) return showFriends('The server did not answer. Try again in a moment.');
+                                                             addFriend(me, name); sfx.good(); showFriends(`👫 You and ${name} are friends now!`); }); }],
+        ['✖', () => { store.set('freq', JSON.stringify(asks.filter(n => n !== name))); showFriends(`You said no to ${name}.`); }, 'no']]);
+    }
+  }
+  const find = $('friendFind').value.trim().toLowerCase();
+  if (find) {
+    head('Players found');
+    const hits = all.filter(p => p.i !== me && low(p.name).includes(find)).slice(0, 8);
+    if (!hits.length) empty('Nobody with that name. Check the spelling, or ask them to open the game first.');
+    for (const p of hits) {
+      const isFriend = friends.some(f => low(f.name) === low(p.name)), asked = sent.some(n => low(n) === low(p.name)), asksMe = asks.some(n => low(n) === low(p.name));
+      row(p.name, p, about(p), isFriend ? [['✔ Friends', null]] : asked ? [['Request sent', null]] : asksMe ? [] : [
+        ['➕ Add friend', () => friendSend(p, 'friend', ok => {
+          if (!ok) return showFriends('The server did not answer. Try again in a moment.');
+          store.set('fout', JSON.stringify([...sent.filter(n => low(n) !== low(p.name)), p.name]));
+          sfx.good(); showFriends(`Friend request sent to ${p.name}! They will see it on their front page.`);
+        })]]);
+    }
+  }
+  head(`My friends (${friends.length})`);
+  if (!friends.length) empty('No friends yet. Search for a player above and press "Add friend".');
+  for (const f of friends) {
+    const p = all.find(q => f.id && q.id === f.id) || findPlayer(f.name);
+    row(p ? p.name : f.name, p, about(p), [
+      ...(p ? [['🎁 Gift', () => { $('friends').classList.add('hidden'); giftPerson(p); }]] : []),
+      ['✖', () => { store.set('friends', JSON.stringify(friends.filter(x => x !== f))); showFriends(`${f.name} is not on your friend list any more.`); }, 'no']]);
+  }
+  box.querySelectorAll('button').forEach(b => { if (!b.onclick) b.disabled = true; });
+}
+$('friendBtn').onclick = () => { $('friendFind').value = ''; showFriends(); };
+$('friendFind').addEventListener('input', () => showFriends());
+$('friendBack').onclick = () => { $('friends').classList.add('hidden'); showTitle(); };
+// while the front page or the friend list is showing, look for news (requests, gifts) every half minute
+setInterval(() => { if ((S.state === 'title' || S.state === 'friends') && !document.hidden && document.activeElement !== $('friendFind')) sync(); }, 30000);
 $('serverBack').onclick = () => { $('server').classList.add('hidden'); showTitle(); };
 function showBoard(note) {
   S.state = 'board';
@@ -2624,6 +2755,8 @@ function showTitle() {
   crew = crew.filter(w => owned.includes(w) || unlocked(w)); team = team.filter(k => pets.includes(k) || unlocked(k));
   const best = +store.get('best') || 0;
   $('acctBtn').textContent = '👤 ' + accounts[current] + ' ▾';
+  const asking = namesIn('freq', current).length;
+  $('friendDot').textContent = asking; $('friendDot').classList.toggle('hidden', !asking);
   refreshRank();
   $('lvBadge').textContent = `Level ${playerLevel()}` + (rk ? `\n${['🛡️ Admin', '⚔️ Super Admin', '👑 Owner'][rk - 1]}` : '');
   $('bestLine').textContent = '';
