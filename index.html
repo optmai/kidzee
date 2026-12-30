@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Journey to Earth">
 <title>Journey to Earth</title>
 <meta name="claude:search" content="A space shooter and math practice game for grades 1 to 5. Pick a pilot, fly a spaceship from Planet Zib to Earth, zap bad guys and a boss, and solve math problems and story problems matched to kindergarten through 5th grade to pass each challenge. Stars earned buy new avatars, spaceship upgrades and pets that fly along, the boss and the bad guys level up after every win, each player can have an account and send gifts to other accounts, and parents can upload photos of a math book page for the questions. Cartoon style, dark starry background.">
 <style>
@@ -12,6 +15,9 @@
   #stage { position: absolute; width: 960px; height: 540px; transform-origin: 0 0; overflow: hidden;
            background: #0b0d2e; }
   canvas { position: absolute; left: 0; top: 0; touch-action: none; }
+  #turn { position: fixed; inset: 0; z-index: 50; background: #0b0d2e; color: #fff; display: flex; flex-direction: column;
+          align-items: center; justify-content: center; text-align: center; font-size: 24px; font-weight: bold; padding: 24px; }
+  #turn span { font-size: 72px; display: block; margin-bottom: 12px; }
   .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   .hidden { display: none !important; }
   .card { background: #fffdf6; border: 5px solid #1b1b1f; border-radius: 24px; box-shadow: 0 8px 0 rgba(0,0,0,.35);
@@ -129,6 +135,7 @@
 </style>
 </head>
 <body>
+<div id="turn" class="hidden"><span>📱↪️</span>Turn your phone sideways to play!</div>
 <div id="stage">
   <canvas id="c" width="960" height="540"></canvas>
 
@@ -274,7 +281,8 @@
 
 <script>
 'use strict';
-const W = 960, H = 540;
+const H = 540;                      // the play field is always 540 tall
+let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH, with PAD above and below) to match the screen
 const $ = id => document.getElementById(id);
 const cv = $('c'), g = cv.getContext('2d');
 const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -1227,11 +1235,11 @@ function updateFly(dt) {
   for (const e of enemies) {
     e.t += dt; e.flash = Math.max(0, e.flash - dt);
     if (e.type === 'boss') {
-      if (e.x > 800) e.x -= 90 * dt;
+      if (e.x > W - 160) e.x -= 90 * dt;
       const lv = bossLevel();                          // faster, more shots and more helpers each level
       e.y = 290 + Math.sin(e.t * (.9 + Math.min(6, lv) * .08)) * 140;
       e.shootT -= dt;
-      if (e.shootT <= 0 && e.x <= 810) {
+      if (e.shootT <= 0 && e.x <= W - 150) {
         e.shootT = Math.max(.8, 1.5 - lv * .08);          // speed, shots and helpers stop getting worse after a while; only his strength keeps growing
         const speed = 230 + Math.min(8, lv) * 10;
         for (const a of lv >= 3 ? [-.5, -.25, 0, .25, .5] : [-.28, 0, .28])
@@ -1765,7 +1773,7 @@ function drawPlanet(x, y, r, kind) {
 }
 
 function drawObstacle(ob, solved, t) {
-  const x = 800, y = 290;
+  const x = W - 160, y = 290;
   if (ob === 'rocks') {
     if (solved) return;
     for (const [dx, dy, r] of [[0, -150, 42], [30, -70, 50], [-20, 10, 56], [26, 95, 48], [-6, 170, 40], [70, 20, 34]]) {
@@ -1841,31 +1849,32 @@ function drawHUD() {
 
 function draw(dt) {
   g.setTransform(1, 0, 0, 1, 0, 0);
-  const sky = g.createLinearGradient(0, 0, 0, H);
+  const sky = g.createLinearGradient(0, 0, 0, VH);
   const tint = ['#2a1b5c', '#123a66', '#3a1d5e', '#4a1c3c', '#10224f'][S.stage || 0];
   sky.addColorStop(0, '#05061a'); sky.addColorStop(1, tint);
-  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = sky; g.fillRect(0, 0, W, VH);
+  g.translate(0, PAD);                                   // everything in the play field is drawn below the top padding
   if (S.shake > 0) { S.shake -= dt; g.translate(rnd(-6, 6), rnd(-6, 6)); }
 
   const moving = S.state === 'fly' && !S.paused ? 1 : .25;
   g.fillStyle = '#fff';
   for (const s of stars) {
-    s.x -= s.v * dt * moving; if (s.x < -4) { s.x = W + 4; s.y = rnd(0, H); }
+    s.x -= s.v * dt * moving; if (s.x < -4) { s.x = W + 4; s.y = rnd(-PAD, H + PAD); }
     g.globalAlpha = .35 + s.s * .2; g.fillRect(s.x, s.y, s.s, s.s);
   }
   g.globalAlpha = 1;
 
   if (['title', 'story', 'parents', 'shop', 'accounts', 'gift'].includes(S.state)) {
-    drawPlanet(120, 470, 150, 'zib'); drawPlanet(880, 80, 46, 'earth');
+    drawPlanet(120, 470, 150, 'zib'); drawPlanet(W - 80, 80, 46, 'earth');
     return;
   }
   if (S.state === 'win') {
-    drawPlanet(850, 290, 68, 'earth');
+    drawPlanet(W - 110, 290, 68, 'earth');
     if (Math.random() < .08) boom(rnd(80, W - 80), rnd(60, 260), ['#ffd23c', '#ff5d8f', '#7df9ff', '#6fdc5a'][R(0, 3)], 26);
   } else {
     // scenery: home drifts away, Earth comes closer
     if (S.stage === 0) drawPlanet(140 - S.kills * 26 - (S.state === 'math' ? 300 : 0), 470, 150, 'zib');
-    if (S.stage === STAGES.length - 1 && S.state === 'fly') drawPlanet(900, 110, 40 + S.kills * 3, 'earth');
+    if (S.stage === STAGES.length - 1 && S.state === 'fly') drawPlanet(W - 60, 110, 40 + S.kills * 3, 'earth');
     if (S.state === 'math' && M && M.mode === 'challenge') drawObstacle(STAGES[S.stage].ch.ob, M.done, S.t);
     else {
       for (const b of shots) {
@@ -1899,6 +1908,7 @@ function draw(dt) {
   if (S.state === 'win') return;
 
   drawHUD();
+  g.translate(0, PAD);
   if (S.banner && S.state === 'fly') {
     S.banner.t -= dt;
     g.globalAlpha = Math.max(0, Math.min(1, S.banner.t * 2));
@@ -1911,7 +1921,7 @@ function draw(dt) {
     if (S.banner.t <= 0) S.banner = null;
   }
   if (S.paused) {
-    g.fillStyle = 'rgba(5,6,26,.6)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(5,6,26,.6)'; g.fillRect(0, -PAD, W, VH);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '56px "Marker Felt","Chalkboard SE",sans-serif';
     g.fillText('Paused', W / 2, 250);
     g.font = '24px "Chalkboard SE","Comic Sans MS",sans-serif'; g.fillText('Press P to keep playing', W / 2, 310);
@@ -1950,7 +1960,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; ptr.down
 function ptrPos(e) {
   const r = cv.getBoundingClientRect();
   ptr.x = (e.clientX - r.left) / r.width * W - 40;
-  ptr.y = (e.clientY - r.top) / r.height * H;
+  ptr.y = (e.clientY - r.top) / r.height * VH - PAD;
   ptr.use = true;
 }
 cv.addEventListener('pointermove', ptrPos);
@@ -2245,13 +2255,29 @@ function boot(d) {
 }
 if (hot && hot.ready) hot.ready(boot); else boot({});
 
+// Make the picture the same shape as the screen so it fills an iPhone, an iPad or a computer window.
+// A wide screen gets a wider play field; a tall one gets extra sky above and below the play field.
 function fit() {
-  const s = Math.min(innerWidth / W, innerHeight / H), st = $('stage');
+  const vv = window.visualViewport, sw = vv ? vv.width : innerWidth, sh = vv ? vv.height : innerHeight;
+  if (!sw || !sh) return;
+  const shape = sw / sh, st = $('stage');
+  const w = shape >= 16 / 9 ? Math.min(1300, Math.round(H * shape)) : 960;
+  const vh = shape >= 16 / 9 ? H : Math.min(900, Math.round(960 / shape));
+  if (w !== W || vh !== VH) {
+    W = w; VH = vh; PAD = (VH - H) / 2;
+    cv.width = W; cv.height = VH;
+    st.style.width = W + 'px'; st.style.height = VH + 'px';
+    for (const sStar of stars) { sStar.x = rnd(0, W); sStar.y = rnd(-PAD, H + PAD); }
+  }
+  const s = Math.min(sw / W, sh / VH);
   st.style.transform = `scale(${s})`;
-  st.style.left = (innerWidth - W * s) / 2 + 'px';
-  st.style.top = (innerHeight - H * s) / 2 + 'px';
+  st.style.left = (sw - W * s) / 2 + 'px';
+  st.style.top = (sh - VH * s) / 2 + 'px';
+  $('turn').classList.toggle('hidden', !(sh > sw && sw < 600));     // a phone held upright is too narrow to play
 }
-addEventListener('resize', fit); fit();
+addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 200));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+fit();
 </script>
 </body>
 </html>
