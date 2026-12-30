@@ -334,6 +334,19 @@
 const H = 540;                      // the play field is always 540 tall
 let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH, with PAD above and below) to match the screen
 const $ = id => document.getElementById(id);
+// The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
+// BUILD must match version.txt: change both together with every update.
+const BUILD = '2026-12-30-3';
+if (!window.claude && location.protocol.startsWith('http')) {
+  fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
+    v = v.trim();
+    let seen = '';
+    try { seen = sessionStorage.getItem('dm_seen'); } catch (e) {}
+    if (!/^[\w.-]{1,40}$/.test(v) || v === BUILD || seen === v) return;      // up to date, or already tried once this visit
+    try { sessionStorage.setItem('dm_seen', v); } catch (e) { return; }
+    location.replace(location.pathname + '?v=' + v);
+  }).catch(() => {});
+}
 const cv = $('c'), g = cv.getContext('2d');
 const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const rnd = (a, b) => a + Math.random() * (b - a);
