@@ -91,9 +91,10 @@
   #grades button.on { background: #ffd23c; }
   /* everybody who plays here, on the front page */
   #people { display: flex; align-items: center; gap: 8px; margin-top: 8px; border: 3px solid #1b1b1f; border-radius: 14px;
-            background: #eef2ff; padding: 4px 8px; font-size: 18px; }
+            background: #eef2ff; padding: 5px 8px 7px; font-size: 18px; justify-content: center; gap: 12px; }
   #peopleList { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 5px; }
-  #people button { flex: none; font-size: 14px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #fff;
+  #serverBtn { background: #cfe0ff !important; }
+  #people button { flex: none; font-size: 15px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #fff;
                    box-shadow: 0 2px 0 #1b1b1f; white-space: nowrap; }
   #people button.me { background: #ffd23c; }
   #boardBtn { background: #c9f3ec !important; } #ownerBtn { background: #ffe9a8 !important; }
@@ -190,8 +191,7 @@
         <button class="small" id="parentBtn">📷 Parents: add questions from a book</button>
       </div>
       <div id="people">
-        <span title="Players">👥</span>
-        <div id="peopleList"></div>
+        <button id="serverBtn">🌐 Server Players</button>
         <button id="boardBtn">🏆 Leaderboard</button>
         <button id="ownerBtn">👑 Owners</button>
       </div>
@@ -217,6 +217,15 @@
       <p id="acctNote" style="min-height:22px;font-weight:bold;color:#c0392b"></p>
       <button class="small" id="acctEdit" style="background:#ffe9a8">✏️ Edit a name</button>
       <button class="small" id="acctBack" style="background:#cfe0ff">◀ Back</button>
+    </div>
+  </div>
+
+  <div id="server" class="screen hidden">
+    <div class="card" style="width:740px">
+      <h2>🌐 Server Players</h2>
+      <p id="serverNote">Everybody on the server. Tap 🎁 to give someone a gift.</p>
+      <div class="pick many" id="serverList"></div>
+      <button class="small" id="serverBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
 
@@ -337,7 +346,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-5';
+const BUILD = '2026-12-30-6';
 if (!window.claude && location.protocol.startsWith('http')) {
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
@@ -1970,7 +1979,7 @@ function draw(dt) {
   }
   g.globalAlpha = 1;
 
-  if (['title', 'story', 'parents', 'shop', 'accounts', 'gift'].includes(S.state)) {
+  if (['title', 'story', 'parents', 'shop', 'accounts', 'gift', 'board', 'owners', 'server'].includes(S.state)) {
     drawPlanet(120, 470, 150, 'zib'); drawPlanet(W - 80, 80, 46, 'earth');
     return;
   }
@@ -2263,20 +2272,23 @@ function person(i) {
 }
 const everybody = () => accounts.map((n, i) => person(i)).sort((a, b) => b.level - a.level || b.stars - a.stars || a.i - b.i);
 function giftPerson(i) {                                  // tap somebody to give them a gift
-  $('board').classList.add('hidden');
+  $('board').classList.add('hidden'); $('server').classList.add('hidden');
   giftTo = i; showGift();
 }
-function showPeople() {
-  const list = $('peopleList');
-  list.textContent = '';
+function showServer() {                                  // the Server Players button: everybody, with a gift button each
+  S.state = 'server';
+  $('title').classList.add('hidden'); $('server').classList.remove('hidden');
+  const box = $('serverList');
+  box.textContent = '';
   for (const p of everybody()) {
-    const b = document.createElement('button');
-    b.textContent = `${p.name} · Lv ${p.level}`;
-    if (p.i === current) { b.className = 'me'; b.title = 'This is you'; b.onclick = () => showBoard(); }
-    else { b.title = `Give ${p.name} a gift`; b.onclick = () => giftPerson(p.i); }
-    list.appendChild(b);
+    const me = p.i === current, pic = document.createElement('img');
+    pic.src = img[p.avatar].src; pic.alt = '';
+    box.appendChild(shopItem(me ? 'item own' : 'item', pic, (readOwners().includes(p.i) ? '👑 ' : '') + p.name, `Level ${p.level} · ⭐ ${p.stars}`,
+      me ? 'This is you' : '🎁 Gift', '', me ? null : () => giftPerson(p.i)));
   }
 }
+$('serverBtn').onclick = () => showServer();
+$('serverBack').onclick = () => { $('server').classList.add('hidden'); showTitle(); };
 function showBoard(note) {
   S.state = 'board';
   $('title').classList.add('hidden'); $('board').classList.remove('hidden');
@@ -2453,7 +2465,6 @@ function showTitle() {
   $('acctBtn').textContent = '👤 ' + accounts[current] + ' ▾';
   refreshRank();
   $('lvBadge').textContent = `Level ${playerLevel()}` + (rk ? `\n${['🛡️ Admin', '⚔️ Super Admin', '👑 Owner'][rk - 1]}` : '');
-  showPeople();
   $('bestLine').textContent = '';
   document.querySelectorAll('#grades button').forEach(b => b.classList.toggle('on', +b.dataset.grade === S.grade));
   $('bankLine').textContent = `⭐ ${bank} stars`;
