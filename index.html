@@ -18,6 +18,10 @@
   #turn { position: fixed; inset: 0; z-index: 50; background: #0b0d2e; color: #fff; display: flex; flex-direction: column;
           align-items: center; justify-content: center; text-align: center; font-size: 24px; font-weight: bold; padding: 24px; }
   #turn span { font-size: 72px; display: block; margin-bottom: 12px; }
+  #rest { position: fixed; inset: 0; z-index: 60; background: #000; color: #fff; display: flex; flex-direction: column;
+          align-items: center; justify-content: center; text-align: center; font-size: 22px; padding: 24px; }
+  #rest span { font-size: 72px; } #rest b { font-size: 34px; margin: 8px 0; } #rest p { font-size: 22px; margin: 6px 0; }
+  #restLine { color: #ffd23c; font-weight: bold; font-size: 30px !important; }
   .screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
   .hidden { display: none !important; }
   .card { background: #fffdf6; border: 5px solid #1b1b1f; border-radius: 24px; box-shadow: 0 8px 0 rgba(0,0,0,.35);
@@ -158,6 +162,9 @@
 </head>
 <body>
 <div id="turn" class="hidden"><span>📱↪️</span>Turn your phone sideways to play!</div>
+<div id="rest" class="hidden"><b>You have used your limit today.</b>
+  <p>Wait 1 hour and you can play again.</p><p id="restLine"></p>
+  <p>Your stars, scores and everything you bought are saved.</p></div>
 <div id="stage">
   <canvas id="c" width="960" height="540"></canvas>
 
@@ -346,7 +353,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-8';
+const BUILD = '2026-12-30-9';
 if (!window.claude && location.protocol.startsWith('http')) {
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
@@ -2043,11 +2050,47 @@ function draw(dt) {
   }
 }
 
+/* ---------- play time: after 30 minutes of playing, the game rests for 1 hour ---------- */
+// It counts the time spent flying and doing math on this device, whoever is playing. Everything stays saved.
+const PLAY_LIMIT = 30 * 60, REST_TIME = 60 * 60;         // seconds
+let play = { used: 0, until: 0, seen: 0 }, playSaved = 0, restTimer = 0;
+try { const v = JSON.parse(mem.dm_play || '{}') || {}; play = { used: Math.max(0, +v.used || 0), until: +v.until || 0, seen: +v.seen || 0 }; } catch (e) {}
+function showRest() {
+  clearInterval(restTimer);
+  const line = () => {
+    const left = Math.ceil((play.until - Date.now()) / 1000);
+    if (left <= 0 || left > REST_TIME) { clearInterval(restTimer); $('rest').classList.add('hidden'); return; }   // over (or the clock was changed)
+    $('restLine').textContent = `Time left: ${Math.floor(left / 60)} min ${String(left % 60).padStart(2, '0')} s`;
+    $('rest').classList.remove('hidden');
+  };
+  line(); restTimer = setInterval(line, 1000);
+}
+let playTick = 0;
+function tickPlay() {
+  const now = Date.now(), dt = Math.min(2, Math.max(0, (now - playTick) / 1000));   // real seconds since the last look, however fast the screen redraws
+  playTick = now;
+  if (play.until > now || S.paused || (S.state !== 'fly' && S.state !== 'math')) return;
+  if (play.seen && now - play.seen >= REST_TIME * 1000) play.used = 0;      // nobody played for an hour: that was the break
+  play.used += dt; play.seen = now;
+  if (play.used < PLAY_LIMIT) {
+    if (now - playSaved > 15000) { playSaved = now; memSet('dm_play', JSON.stringify(play)); }
+    return;
+  }
+  play.used = 0; play.until = now + REST_TIME * 1000;
+  memSet('dm_play', JSON.stringify(play));
+  bank += Math.max(0, S.score || 0); S.score = 0; saveShop();               // keep the stars from the trip that was cut short
+  M = null; enemies = []; shots = []; orbs = [];
+  document.querySelectorAll('#stage .screen').forEach(el => el.classList.add('hidden'));
+  showTitle(); showRest();
+}
+showRest();
+
 /* ---------- main loop and controls ---------- */
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   S.t += dt;
+  tickPlay();
   if (S.state === 'fly' && !S.paused) updateFly(dt);
   draw(dt);
   requestAnimationFrame(frame);
