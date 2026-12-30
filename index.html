@@ -897,6 +897,20 @@ $('photoIn').onchange = async e => {
 
 /* ---------- sound ---------- */
 let AC = null, muted = false;
+// iPhones and iPads keep sound switched off until the player touches the screen, so wake it up on every touch
+function wakeSound() {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state !== 'running') AC.resume().catch(() => {});
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';    // play even when the ring switch is on silent
+    if (!wakeSound.done) {                                                  // one silent blip unlocks sound on older iPhones
+      const b = AC.createBufferSource(); b.buffer = AC.createBuffer(1, 1, 22050); b.connect(AC.destination); b.start(0);
+      wakeSound.done = true;
+    }
+  } catch (e) { /* no sound available */ }
+}
+for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, wakeSound, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && AC && AC.state !== 'running') AC.resume().catch(() => {}); });
 function beep(f, d, type, v, slide) {
   if (muted) return;
   try {
