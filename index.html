@@ -226,6 +226,7 @@
       <p>Everybody who plays here. Beat King Grumble to go up 5 levels! Tap 🎁 to give someone a gift.</p>
       <div id="boardRows"></div>
       <p id="boardNote" style="min-height:22px;font-weight:bold;color:#27348b"></p>
+      <button class="small" id="boardSave" style="background:#c9f3ec">📊 Save scores for Excel</button>
       <button class="small" id="boardBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
@@ -336,7 +337,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-3';
+const BUILD = '2026-12-30-4';
 if (!window.claude && location.protocol.startsWith('http')) {
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
     v = v.trim();
@@ -2296,6 +2297,22 @@ function showBoard(note) {
   });
 }
 $('boardBtn').onclick = () => showBoard();
+// save everybody's scores as a file that Excel, Numbers and Google Sheets can open
+$('boardSave').onclick = () => {
+  const safe = t => { t = String(t); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const rows = [['Rank', 'Player', 'Level', 'Stars', 'Things bought', 'Trips to Earth', 'Best score', 'Owner']];
+  const own = readOwners();
+  everybody().forEach((p, n) => rows.push([n + 1, p.name, p.level, p.stars, p.things, Math.max(0, Math.floor(+store.get('trips', p.i) || 0)),
+                                           Math.max(0, Math.floor(+store.get('best', p.i) || 0)), own.includes(p.i) ? 'yes' : '']));
+  const day = new Date(), name = `journey-to-earth-scores-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.csv`;
+  try {
+    const url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(safe).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showBoard(`Saved ${name}. Look in your Downloads and open it with Excel.`);
+  } catch (e) { showBoard('This device could not save the file.'); }
+};
 $('boardBack').onclick = () => { $('board').classList.add('hidden'); showTitle(); };
 function showOwners(said) {
   S.state = 'owners';
