@@ -55,6 +55,11 @@
   .compact .item .icon { font-size: 38px; line-height: 1.15; }
   .compact .item small { min-height: 18px; }
   .compact .item button { margin-top: 3px; }
+  .pick.many { flex-wrap: wrap; gap: 8px; max-height: 316px; overflow-y: auto; padding-bottom: 6px; }
+  .pick.many:not(.compact) .item { width: 150px; font-size: 18px; padding: 4px 4px 8px; }
+  .pick.many:not(.compact) .item img { height: 64px; }
+  .pick.many:not(.compact) .item small { font-size: 12px; min-height: 0; }
+  .item button:disabled { background: #ddd; color: #555; box-shadow: none; cursor: default; }
   .item small { font-size: 14px; font-weight: normal; min-height: 36px; text-align: center; }
   #shopBtn, #shipShopBtn, #petShopBtn { background: #ffd23c; }
   #giftBtn { position: absolute; left: 14px; top: 12px; background: #ffd9e8; font-size: 15px; padding: 4px 12px; }
@@ -64,6 +69,7 @@
   #giftItems span { font-size: 15px; width: 100%; }
   #giftAmount { font: 17px "Chalkboard SE", "Comic Sans MS", sans-serif; border: 3px solid #1b1b1f; border-radius: 12px;
                 padding: 6px 10px; width: 260px; -webkit-user-select: text; user-select: text; }
+  #lvBadge { white-space: pre; position: absolute; left: 104px; top: 13px; font-size: 14px; line-height: 1.1; text-align: left; color: #27348b; }
   #acctBtn { position: absolute; right: 14px; top: 12px; background: #fff; font-size: 15px; padding: 4px 12px; }
   #acctMenu { position: absolute; right: 14px; top: 50px; z-index: 5; width: 230px; max-height: 250px; overflow-y: auto;
               background: #fffdf6; border: 4px solid #1b1b1f; border-radius: 14px; box-shadow: 0 6px 0 rgba(0,0,0,.3);
@@ -83,6 +89,21 @@
   #grades { margin-top: 8px; font-size: 17px; font-weight: bold; gap: 8px; }
   #grades button { font-size: 16px; font-weight: bold; padding: 3px 12px; background: #fff; border-width: 3px; }
   #grades button.on { background: #ffd23c; }
+  /* everybody who plays here, on the front page */
+  #people { display: flex; align-items: center; gap: 8px; margin-top: 8px; border: 3px solid #1b1b1f; border-radius: 14px;
+            background: #eef2ff; padding: 4px 8px; font-size: 18px; }
+  #peopleList { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 5px; }
+  #people button { flex: none; font-size: 14px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #fff;
+                   box-shadow: 0 2px 0 #1b1b1f; white-space: nowrap; }
+  #people button.me { background: #ffd23c; }
+  #boardBtn { background: #c9f3ec !important; } #ownerBtn { background: #ffe9a8 !important; }
+  #boardRows { display: grid; grid-template-columns: 34px 1fr 80px 110px 90px 92px; gap: 5px 8px; align-items: center;
+               font-size: 17px; text-align: left; margin: 8px 0; }
+  #boardRows .head { font-size: 14px; font-weight: bold; color: #27348b; }
+  #boardRows .who { display: flex; align-items: center; gap: 8px; font-weight: bold; }
+  #boardRows img { height: 36px; width: 30px; object-fit: contain; }
+  #boardRows button { font-size: 15px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #ffd9e8; box-shadow: 0 2px 0 #1b1b1f; }
+  #boardRows .me { color: #e8483f; }
   .row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
 
   /* parents */
@@ -142,6 +163,7 @@
   <div id="title" class="screen">
     <div class="card" style="position:relative">
       <button class="small" id="giftBtn" title="Send a gift">🎁 Gift</button>
+      <b id="lvBadge"></b>
       <button class="small" id="acctBtn" title="Accounts"></button>
       <div id="acctMenu" class="hidden"></div>
       <h1>Journey to Earth</h1>
@@ -167,6 +189,12 @@
       <div class="row" style="margin-top:6px">
         <button class="small" id="parentBtn">📷 Parents: add questions from a book</button>
       </div>
+      <div id="people">
+        <span title="Players">👥</span>
+        <div id="peopleList"></div>
+        <button id="boardBtn">🏆 Leaderboard</button>
+        <button id="ownerBtn">👑 Owners</button>
+      </div>
       <p id="qMode"></p>
       <p id="bestLine"></p>
     </div>
@@ -189,6 +217,26 @@
       <p id="acctNote" style="min-height:22px;font-weight:bold;color:#c0392b"></p>
       <button class="small" id="acctEdit" style="background:#ffe9a8">✏️ Edit a name</button>
       <button class="small" id="acctBack" style="background:#cfe0ff">◀ Back</button>
+    </div>
+  </div>
+
+  <div id="board" class="screen hidden">
+    <div class="card" style="width:700px">
+      <h2>🏆 Leaderboard</h2>
+      <p>Everybody who plays here. Beat King Grumble to go up 5 levels! Tap 🎁 to give someone a gift.</p>
+      <div id="boardRows"></div>
+      <p id="boardNote" style="min-height:22px;font-weight:bold;color:#27348b"></p>
+      <button class="small" id="boardBack" style="background:#cfe0ff">◀ Back</button>
+    </div>
+  </div>
+
+  <div id="owners" class="screen hidden">
+    <div class="card" style="width:600px">
+      <h2>👑 Owners</h2>
+      <p id="ownNote"></p>
+      <div class="pick" id="ownList"></div>
+      <p id="ownMore" style="font-size:16px"></p>
+      <button class="small" id="ownBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
 
@@ -289,7 +337,11 @@ const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const INK = '#1b1b1f';
 const NAMES = { luna: 'Luna', leo: 'Leo', nova: 'Nova', kai: 'Kai',
-                bolt: 'Bolt', mimi: 'Mimi', zog: 'Zog', rex: 'Rex' };          // the last four are sold in the star shop
+                bolt: 'Bolt', mimi: 'Mimi', zog: 'Zog', rex: 'Rex',            // these four are sold in the star shop
+                admin: 'Admin', super: 'Super Admin', owner: 'Owner' };        // these three are free, for a rank (see RANK)
+// ranks: reach the level (or be one of the two owners) and that rank's avatar, pet and spaceship core are yours for free
+const RANK = { admin: { n: 1, level: 150, title: 'Admin', icon: '🛡️' }, super: { n: 2, level: 300, title: 'Super Admin', icon: '⚔️' },
+               owner: { n: 3, title: 'Owner', icon: '👑' } };
 const SHOP = { bolt: 500, mimi: 1000, zog: 1500, rex: 2500 };                  // price in stars
 
 const petImg = {};
@@ -304,7 +356,10 @@ const BUST = { leo:  { sx: 0, sy: 0, sw: 206, sh: 228, cx: .5, k: 1.2 },
                bolt: { sx: 0, sy: 0, sw: 196, sh: 202, cx: .5, k: 1.15 },
                mimi: { sx: 0, sy: 0, sw: 209, sh: 162, cx: .46, k: 1 },
                zog:  { sx: 0, sy: 0, sw: 192, sh: 179, cx: .5, k: 1.1 },
-               rex:  { sx: 0, sy: 0, sw: 249, sh: 181, cx: .414, k: 1 } };
+               rex:  { sx: 0, sy: 0, sw: 249, sh: 181, cx: .414, k: 1 },
+               admin: { sx: 0, sy: 0, sw: 192, sh: 190, cx: .5, k: 1.15 },
+               super: { sx: 0, sy: 0, sw: 208, sh: 208, cx: .5, k: 1.2 },
+               owner: { sx: 64, sy: 0, sw: 200, sh: 228, cx: .5, k: 1.25 } };
 
 /* ---------- the journey ---------- */
 const STAGES = [
@@ -1052,10 +1107,14 @@ const PETS = {                                           // weakest to strongest
   bunny:   { icon: '🐰', name: 'Turbo',   cost: 600,  every: 1.3, dmg: 1, shot: '#ff7fb0', what: 'Rocket bunny: zaps now and then' },
   puppy:   { icon: '🐶', name: 'Thunder', cost: 1000, every: .8,  dmg: 1, shot: '#ffd23c', what: 'Hero dog: zaps quickly' },
   unicorn: { icon: '🦄', name: 'Stardust', cost: 1800, every: 1,   dmg: 2, shot: '#b58bff', what: 'Unicorn: strong rainbow zaps' },
-  dragon:  { icon: '🐲', name: 'Inferno', cost: 2600, every: .6,  dmg: 3, shot: '#ff8a3c', what: 'Dragon: the strongest, fast fireballs' },
+  dragon:  { icon: '🐲', name: 'Inferno', cost: 2600, every: .6,  dmg: 3, shot: '#ff8a3c', what: 'Dragon: the strongest you can buy' },
+  // rank pets are free and cannot be bought or given away
+  admin:   { icon: '🐺', name: 'Frost',     cost: 0, every: .55, dmg: 4, shot: '#7df9ff', what: 'Admin star wolf: ice zaps' },
+  super:   { icon: '🐺', name: 'Storm',     cost: 0, every: .5,  dmg: 6, shot: '#ff7fe0', what: 'Super Admin winged wolf' },
+  owner:   { icon: '🐺', name: 'King Fang', cost: 0, every: .4,  dmg: 9, shot: '#fff6c2', what: 'Owner wolf: the strongest of all' },
 };
 for (const k in PETS) { petImg[k] = new Image(); petImg[k].src = `img/pet_${k}.png`; }
-let crew = [];                                           // the shop avatars that are equipped: they join the front page and ride together
+let crew = [];                                           // the one shop avatar that is equipped (none or one): it joins the front page
 let pets = [], team = [];                                // the ones bought, and the ones equipped to fly along now
 let pals = [];                                           // where each flying pet is: { k, x, y, cool, trail }
 // where pet number i of n flies, measured from the ship
@@ -1065,6 +1124,23 @@ function resetPals() {
   pals = team.map((k, i) => ({ k, x: ship.x + FORM[team.length][i][0], y: ship.y + FORM[team.length][i][1], cool: 1 + i * .25, trail: [] }));
 }
 const maxHearts = () => 3 + ups.shield;
+// ----- ranks
+function playerLevel(t = trips) { return 1 + 5 * Math.max(0, Math.floor(+t || 0)); }   // level 1 to start, 5 more for every win over King Grumble
+function readOwners() {                                  // the first two players who opened the owner panel
+  try { const v = JSON.parse(mem.dm_owners || '[]'); return Array.isArray(v) ? [...new Set(v)].filter(i => Number.isInteger(i) && i >= 0 && i < accounts.length).slice(0, 2) : []; }
+  catch (e) { return []; }
+}
+function unlocked(k, i = current) {
+  const r = RANK[k];
+  return !!r && (r.level ? playerLevel(store.get('trips', i)) >= r.level : readOwners().includes(i));
+}
+let rk = 0;                                              // this player's best rank: 0 none, 1 admin, 2 super admin, 3 owner
+function refreshRank() { rk = unlocked('owner') ? 3 : unlocked('super') ? 2 : unlocked('admin') ? 1 : 0; }
+function grant(k) {                                      // a rank was just reached: put on its avatar and bring its pet
+  crew = [k];
+  if (!team.includes(k) && team.length < 4) team.push(k);
+  saveShop(); refreshRank();
+}
 const LANDING_BONUS = 500;                               // extra stars every time you reach Earth
 function saveShop() {
   store.set('stars', bank); store.set('owned', JSON.stringify(owned)); store.set('ups', JSON.stringify(ups));
@@ -1081,13 +1157,15 @@ function loadAccount() {
   try { pets = JSON.parse(store.get('pets') || '[]').filter(w => w in PETS); } catch (e) { pets = []; }
   const flying = store.get('pet') || '';                 // older saves hold one pet's name here
   try { team = flying.startsWith('[') ? JSON.parse(flying) : flying ? [flying] : []; } catch (e) { team = []; }
-  team = [...new Set(team)].filter(k => pets.includes(k));
+  team = [...new Set(team)].filter(k => pets.includes(k) || unlocked(k)).slice(0, 4);
   const worn = store.get('avatar') || '';                // older saves hold one avatar's name here
   try { crew = worn.startsWith('[') ? JSON.parse(worn) : worn ? [worn] : []; } catch (e) { crew = []; }
-  crew = [...new Set(crew)].filter(w => owned.includes(w));
+  crew = [...new Set(crew)].filter(w => owned.includes(w) || unlocked(w)).slice(0, 1);
+  refreshRank();   // only one avatar can be equipped
+  const flew = store.get('pilot'); if (flew in NAMES) S.pilot = flew;
   const raw = store.get('grade'), grade = raw === null || raw === '' ? 3 : +raw;
   S.grade = grade >= 0 && grade <= 5 ? Math.floor(grade) : 3;
-  if (!(S.pilot in SHOP) || owned.includes(S.pilot)) return;
+  if (!(S.pilot in SHOP || S.pilot in RANK) || owned.includes(S.pilot) || unlocked(S.pilot)) return;
   S.pilot = 'leo';                                       // this account has not bought that avatar
 }
 loadAccount();
@@ -1104,7 +1182,8 @@ for (let i = 0; i < 110; i++) {
 
 function newGame(pilot) {
   S.pilot = pilot;
-  S.crew = crew.includes(pilot) ? [pilot, ...crew.filter(w => w !== pilot)] : [pilot];   // equipped avatars all ride together
+  S.crew = [pilot];
+  store.set('pilot', pilot);                             // the avatar this player used last, for the leaderboard
   S.score = 0; S.hearts = maxHearts(); S.totalKills = 0; S.asked = 0; S.firstTry = 0; S.streak = 0;
   ship.x = 150; ship.y = 270; ship.inv = 0;
   queue = custom.slice(); S.book = custom.length;
@@ -1177,7 +1256,7 @@ function updateFly(dt) {
   ship.cool -= dt;
   if ((keys[' '] || ptr.down) && ship.cool <= 0 && S.hearts > 0) {
     const sx = ship.x + 84, sy = ship.y + 12;
-    const n = [1, 2, 3, 5][ups.multi], dmg = 1 + ups.power;
+    const n = [1, 2, 3, 5][ups.multi], dmg = 1 + ups.power + rk * 2;
     for (let i = 0; i < n; i++) {
       const off = i - (n - 1) / 2;                       // two fly side by side; more fan out
       shots.push({ x: sx, y: sy + off * (n === 2 ? 18 : 8), vy: n === 2 ? 0 : off * 105, dmg });
@@ -1421,9 +1500,14 @@ function win() {
     (pct >= .9 ? '⭐⭐⭐ Math Superstar!' : pct >= .6 ? '⭐⭐ Space Ace!' : '⭐ Brave Explorer!');
   trips++;
   store.set('trips', trips);
-  $('earthLine').textContent = trips < EARTH_UPS.length
-    ? `🌍 Trip ${trips} done! Earth got cooler: now it has ${EARTH_UPS[trips]}. King Grumble will be stronger next time!`
-    : `🌍 Trip ${trips} done! Earth is as cool as it gets. King Grumble will be even stronger next time!`;
+  let rankNews = '';
+  for (const k of ['admin', 'super']) if (playerLevel() >= RANK[k].level && playerLevel() - 5 < RANK[k].level) {
+    grant(k); rankNews = ` ${RANK[k].icon} You are ${k === 'admin' ? 'an Admin' : 'a Super Admin'} now: you got the ${RANK[k].title} avatar, pet and spaceship core for free!`;
+  }
+  refreshRank();
+  $('earthLine').textContent = `⬆️ You went up 5 levels: you are level ${playerLevel()} now!${rankNews} ` + (trips < EARTH_UPS.length
+      ? `🌍 Trip ${trips} done! Earth got cooler: now it has ${EARTH_UPS[trips]}. King Grumble will be stronger next time!`
+      : `🌍 Trip ${trips} done! Earth is as cool as it gets. King Grumble will be even stronger next time!`);
   $('winPilot').src = img[S.pilot].src;
   $('win').classList.remove('hidden');
   sfx.win();
@@ -1448,6 +1532,12 @@ function drawShip(x, y, t, inv) {
   g.save();
   g.translate(x, y + Math.sin(t * 4) * 2);
   if (inv > 0 && Math.floor(inv * 12) % 2) g.globalAlpha = .35;
+  if (rk) {                                              // a rank core: a glowing aura with stars circling the ship
+    const c = ['#3f8cff', '#c77dff', '#ffd23c'][rk - 1], aura = g.createRadialGradient(0, 0, 30, 0, 0, 150);
+    aura.addColorStop(0, c + 'aa'); aura.addColorStop(1, c + '00');
+    g.fillStyle = aura; g.beginPath(); g.ellipse(0, 0, 150, 105, 0, 0, 6.283); g.fill();
+    for (let i = 0; i < rk * 2; i++) { const a = t * 2.4 + i * 6.283 / (rk * 2); star5(Math.cos(a) * 128, -8 + Math.sin(a) * 84, 6 + rk, 1); }
+  }
   // flame
   const fl = 22 + Math.random() * 16;
   const turbo = 1 + ups.engine * .35;                    // turbo engines burn longer and blue
@@ -1456,7 +1546,7 @@ function drawShip(x, y, t, inv) {
   g.shadowBlur = 0;
   poly([[-98, 6], [-98 - fl * turbo * .6, 13], [-98, 20]], ups.engine ? '#7df9ff' : '#ffd23c', 0.01);
   // swept-back wings with glowing tips, and a tail fin
-  const wing = ['#e8483f', '#c98a12', '#6a3cff'][ups.paint];
+  const wing = rk ? ['#3f8cff', '#8e5bd6', '#ffd23c'][rk - 1] : ['#e8483f', '#c98a12', '#6a3cff'][ups.paint];
   poly([[-30, -6], [-104, -46], [-112, -34], [-78, 4]], wing);
   poly([[-30, 30], [-104, 66], [-112, 54], [-76, 20]], wing);
   poly([[-56, -10], [-92, -30], [-84, -14]], '#ffd23c', 2);
@@ -1873,8 +1963,8 @@ function draw(dt) {
     if (Math.random() < .08) boom(rnd(80, W - 80), rnd(60, 260), ['#ffd23c', '#ff5d8f', '#7df9ff', '#6fdc5a'][R(0, 3)], 26);
   } else {
     // scenery: home drifts away, Earth comes closer
-    if (S.stage === 0) drawPlanet(140 - S.kills * 26 - (S.state === 'math' ? 300 : 0), 470, 150, 'zib');
-    if (S.stage === STAGES.length - 1 && S.state === 'fly') drawPlanet(W - 60, 110, 40 + S.kills * 3, 'earth');
+    if (S.stage === 0) drawPlanet(140 - (S.kills || 0) * 26 - (S.state === 'math' ? 300 : 0), 470, 150, 'zib');
+    if (S.stage === STAGES.length - 1 && S.state === 'fly') drawPlanet(W - 60, 110, 40 + (S.kills || 0) * 3, 'earth');
     if (S.state === 'math' && M && M.mode === 'challenge') drawObstacle(STAGES[S.stage].ch.ob, M.done, S.t);
     else {
       for (const b of shots) {
@@ -1969,7 +2059,7 @@ addEventListener('pointerup', () => { ptr.down = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 
 function pickPilot(who) {
-  S.pilot = who;
+  S.pilot = who; store.set('pilot', who);
   $('sPilot').textContent = $('sPilot2').textContent = NAMES[who];
   $('title').classList.add('hidden'); $('shop').classList.add('hidden');
   $('story').classList.remove('hidden'); S.state = 'story';
@@ -1996,7 +2086,8 @@ function showShop(note) {
   $('shopTitle').textContent = { avatars: 'Avatar Shop', ship: 'Spaceship Shop', pets: 'Pet Shop' }[shopTab];
   const box = $('shopItems');
   box.textContent = '';
-  box.className = shopTab === 'ship' ? 'pick compact' : 'pick';
+  box.className = shopTab === 'ship' ? 'pick compact many' : 'pick many';
+  const lock = k => RANK[k].level ? `🔒 Level ${RANK[k].level}` : '🔒 Owners only';
   const pay = (cost, what, done) => {
     if (bank < cost) { sfx.bad(); return showShop(`You need ${cost - bank} more stars for ${what}. Keep flying!`); }
     bank -= cost; done(); saveShop(); sfx.good();
@@ -2007,18 +2098,26 @@ function showShop(note) {
       pic.src = img[who].src; pic.alt = '';
       const on = crew.includes(who);
       box.appendChild(shopItem(have ? 'item own' : 'item', pic, NAMES[who], '', !have ? `Buy ⭐ ${cost}` : on ? '✔ Equipped' : 'Equip', have && !on ? 'fly' : '',
-        have ? () => { crew = on ? crew.filter(w => w !== who) : [...crew, who]; saveShop();
-                       showShop(on ? `${NAMES[who]} left the front page.` : crew.length > 1 ? `${NAMES[who]} joined! ${crew.map(w => NAMES[w]).join(', ')} will ride in the spaceship together.` : `${NAMES[who]} is on the front page now. Go back and pick ${NAMES[who]} to fly!`); }
-             : () => pay(cost, NAMES[who], () => { owned.push(who); crew.push(who); showShopSoon(`You bought ${NAMES[who]}! ${NAMES[who]} is on the front page now.`); })));
+        have ? () => { crew = on ? [] : [who]; saveShop();   // equipping one takes the other one off
+                       showShop(on ? `${NAMES[who]} left the front page.` : `${NAMES[who]} is on the front page now. Go back and pick ${NAMES[who]} to fly!`); }
+             : () => pay(cost, NAMES[who], () => { owned.push(who); crew = [who]; showShopSoon(`You bought ${NAMES[who]}! ${NAMES[who]} is on the front page now.`); })));
+    }
+    for (const who in RANK) {                              // rank avatars: free once you have the rank
+      const have = unlocked(who), on = crew.includes(who), pic = document.createElement('img');
+      pic.src = img[who].src; pic.alt = '';
+      box.appendChild(shopItem(have ? 'item own' : 'item', pic, RANK[who].icon + ' ' + NAMES[who], '', !have ? lock(who) : on ? '✔ Equipped' : 'Equip', have && !on ? 'fly' : '',
+        have ? () => { crew = on ? [] : [who]; saveShop(); showShop(on ? `The ${NAMES[who]} avatar left the front page.` : `The ${NAMES[who]} avatar is on the front page now. Go back and pick it to fly!`); } : null));
     }
   } else if (shopTab === 'pets') {
     for (const k in PETS) {
-      const p = PETS[k], have = pets.includes(k), on = team.includes(k), icon = document.createElement('img');
+      const p = PETS[k], free = k in RANK, have = free ? unlocked(k) : pets.includes(k), on = team.includes(k), icon = document.createElement('img');
+      const full = !on && team.length >= 4;
       icon.src = petImg[k].src; icon.alt = '';
       box.appendChild(shopItem(have ? 'item own' : 'item', icon, p.name, p.what,
-        !have ? `Buy ⭐ ${p.cost}` : on ? '✔ Flying with you' : 'Take along', have && !on ? 'fly' : '',
-        !have ? () => pay(p.cost, p.name, () => { pets.push(k); team.push(k); showShopSoon(`${p.name} will fly behind your spaceship and zap bad guys!`); })
-              : () => { team = on ? team.filter(x => x !== k) : [...team, k]; saveShop();
+        !have ? (free ? lock(k) : `Buy ⭐ ${p.cost}`) : on ? '✔ Flying with you' : 'Take along', have && !on ? 'fly' : '',
+        !have ? (free ? null : () => pay(p.cost, p.name, () => { pets.push(k); if (team.length < 4) team.push(k); showShopSoon(`${p.name} ${team.includes(k) ? 'will fly behind your spaceship and zap bad guys!' : 'is yours! Only 4 pets can fly along, so leave one at home to take ' + p.name + '.'}`); }))
+              : () => { if (full) return showShop(`Only 4 pets can fly along. Leave one at home first, then take ${p.name}.`);
+                        team = on ? team.filter(x => x !== k) : [...team, k]; saveShop();
                        showShop(on ? `${p.name} is staying home this trip.` : team.length > 1 ? `${p.name} is coming along! ${team.length} pets will follow you.` : `${p.name} is coming along!`); }));
     }
   } else {
@@ -2030,6 +2129,12 @@ function showShop(note) {
         full ? `Level ${lv} of ${u.cost.length}: ${u.what[lv - 1]}` : `Level ${lv + 1}: ${u.what[lv]}`,
         full ? 'Max! ✔' : `Buy ⭐ ${u.cost[lv]}`, '',
         full ? null : () => pay(u.cost[lv], u.name, () => { ups[k]++; showShopSoon(`${u.name} is now level ${ups[k]}: ${u.what[ups[k] - 1]}!`); })));
+    }
+    for (const k in RANK) {                                // rank cores: free, and the best one you have is always switched on
+      const r = RANK[k], have = unlocked(k), icon = document.createElement('div');
+      icon.className = 'icon'; icon.textContent = r.icon;
+      box.appendChild(shopItem(have ? 'item own' : 'item', icon, `${r.title} Core`, `Zaps hit ${r.n * 2} harder, with a ${['blue', 'purple', 'golden'][r.n - 1]} glow`,
+        !have ? lock(k) : rk === r.n ? '✔ Switched on' : '✔ Yours', '', null));
     }
   }
 }
@@ -2129,6 +2234,79 @@ function showGift(note) {
   }
 }
 $('giftBtn').onclick = () => showGift();
+
+/* ---------- everybody who plays here: the front-page panel, the leaderboard and the owners ---------- */
+function person(i) {
+  let u = {};
+  try { u = JSON.parse(store.get('ups', i) || '{}') || {}; } catch (e) {}
+  const has = readList('owned', i), av = store.get('pilot', i) || readList('avatar', i)[0];
+  return { i, name: accounts[i], level: playerLevel(store.get('trips', i)),
+           stars: Math.max(0, Math.floor(+store.get('stars', i) || 0)),
+           things: has.length + readList('pets', i).length + Object.keys(UPGRADES).reduce((n, k) => n + Math.max(0, Math.floor(+u[k] || 0)), 0),
+           avatar: av in NAMES && (av in RANK ? unlocked(av, i) : !(av in SHOP) || has.includes(av)) ? av : 'leo' };
+}
+const everybody = () => accounts.map((n, i) => person(i)).sort((a, b) => b.level - a.level || b.stars - a.stars || a.i - b.i);
+function giftPerson(i) {                                  // tap somebody to give them a gift
+  $('board').classList.add('hidden');
+  giftTo = i; showGift();
+}
+function showPeople() {
+  const list = $('peopleList');
+  list.textContent = '';
+  for (const p of everybody()) {
+    const b = document.createElement('button');
+    b.textContent = `${p.name} · Lv ${p.level}`;
+    if (p.i === current) { b.className = 'me'; b.title = 'This is you'; b.onclick = () => showBoard(); }
+    else { b.title = `Give ${p.name} a gift`; b.onclick = () => giftPerson(p.i); }
+    list.appendChild(b);
+  }
+}
+function showBoard(note) {
+  S.state = 'board';
+  $('title').classList.add('hidden'); $('board').classList.remove('hidden');
+  $('boardNote').textContent = note || '';
+  const box = $('boardRows');
+  box.textContent = '';
+  const cell = (text, cls) => { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; box.appendChild(d); return d; };
+  for (const h of ['', 'Player', 'Level', '⭐ Stars', '🛍️ Things', '']) cell(h, 'head');
+  everybody().forEach((p, n) => {
+    const me = p.i === current;
+    cell(['🥇', '🥈', '🥉'][n] || n + 1 + '.');
+    const who = cell('', me ? 'who me' : 'who'), pic = document.createElement('img');
+    pic.src = img[p.avatar].src; pic.alt = '';
+    who.append(pic, (readOwners().includes(p.i) ? '👑 ' : p.level >= 300 ? '⚔️ ' : p.level >= 150 ? '🛡️ ' : '') + p.name + (me ? ' (you)' : ''));
+    cell('Lv ' + p.level); cell('⭐ ' + p.stars); cell(String(p.things));
+    const last = cell('');
+    if (!me) { const b = document.createElement('button'); b.textContent = '🎁 Gift'; b.onclick = () => giftPerson(p.i); last.appendChild(b); }
+  });
+}
+$('boardBtn').onclick = () => showBoard();
+$('boardBack').onclick = () => { $('board').classList.add('hidden'); showTitle(); };
+function showOwners() {
+  S.state = 'owners';
+  $('title').classList.add('hidden'); $('owners').classList.remove('hidden');
+  const own = readOwners();
+  let note = own.includes(current) ? `👑 ${accounts[current]}, you are an owner!` : 'These are the owners.';
+  if (own.length < 2 && !own.includes(current)) {
+    own.push(current); memSet('dm_owners', JSON.stringify(own));
+    grant('owner');
+    note = `👑 ${accounts[current]}, you are an owner now! The Owner avatar, pet and spaceship core are yours for free.`; sfx.good();
+  }
+  $('ownNote').textContent = note;
+  const box = $('ownList');
+  box.textContent = '';
+  for (const i of own) {
+    const p = person(i), item = document.createElement('div'), pic = document.createElement('img'), lv = document.createElement('small');
+    item.className = 'item own'; pic.src = img[p.avatar].src; pic.alt = '';
+    lv.textContent = `Flies as ${NAMES[p.avatar]} · Level ${p.level}`; lv.style.minHeight = '0';
+    item.append(pic, '👑 ' + p.name, lv);
+    box.appendChild(item);
+  }
+  $('ownMore').textContent = own.length < 2 ? 'One owner spot is still open. The next player who opens this panel gets it!'
+                                            : 'Both owner spots are taken.';
+}
+$('ownerBtn').onclick = () => showOwners();
+$('ownBack').onclick = () => { $('owners').classList.add('hidden'); showTitle(); };
 $('giftBack').onclick = () => { $('gift').classList.add('hidden'); showTitle(); };
 
 /* ---------- accounts ---------- */
@@ -2224,10 +2402,13 @@ function showTitle() {
   S.state = 'title'; S.stage = 0; bits = []; pops = [];
   const best = +store.get('best') || 0;
   $('acctBtn').textContent = '👤 ' + accounts[current] + ' ▾';
-  $('bestLine').textContent = best ? `Best score so far: ${best}` : '';
+  refreshRank();
+  $('lvBadge').textContent = `Level ${playerLevel()}` + (rk ? `\n${['🛡️ Admin', '⚔️ Super Admin', '👑 Owner'][rk - 1]}` : '');
+  showPeople();
+  $('bestLine').textContent = '';
   document.querySelectorAll('#grades button').forEach(b => b.classList.toggle('on', +b.dataset.grade === S.grade));
   $('bankLine').textContent = `⭐ ${bank} stars`;
-  // every equipped shop avatar joins the four pilots, and all the cards shrink so they fit in one row
+  // the equipped shop avatar joins the four pilots, and the cards shrink so they fit in one row
   const row = $('pilots'), n = 4 + crew.length, gap = n > 4 ? Math.max(5, 18 - n * 1.6) : 16;
   row.querySelectorAll('.extra').forEach(b => b.remove());
   for (const who of crew) {
@@ -2237,9 +2418,9 @@ function showTitle() {
     row.appendChild(b);
   }
   row.style.setProperty('--gap', gap + 'px');
-  row.style.setProperty('--w', Math.min(158, Math.floor((684 - gap * (n - 1)) / n)) + 'px');
-  $('qMode').textContent = custom.length ? `Using ${custom.length} question${custom.length > 1 ? 's' : ''} from your book`
-                                         : `Using random ${ORD[S.grade]} questions`;
+  row.style.setProperty('--w', Math.min(126, Math.floor((684 - gap * (n - 1)) / n)) + 'px');
+  $('qMode').textContent = (custom.length ? `Using ${custom.length} question${custom.length > 1 ? 's' : ''} from your book`
+                                          : `Using random ${ORD[S.grade]} questions`) + (best ? ` · Best score so far: ${best}` : '');
   $('title').classList.remove('hidden');
 }
 // when the published page is updated while open, keep the parent's questions
