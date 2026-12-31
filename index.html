@@ -277,7 +277,7 @@
   <div id="server" class="screen hidden">
     <div class="card" style="width:740px">
       <h2>🌐 Server Players</h2>
-      <p id="serverNote">Everybody on the server. Tap 🎁 to give someone a gift.</p>
+      <p id="serverNote">Players who are online right now.</p>
       <div class="pick many" id="serverList"></div>
       <button class="small" id="serverBack" style="background:#cfe0ff">◀ Back</button>
     </div>
@@ -421,7 +421,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-14';
+const BUILD = '2026-12-30-15';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2401,7 +2401,7 @@ function giftPerson(p) {                                  // tap somebody to giv
 const SERVER_ADDR = 'https://script.google.com/macros/s/AKfycbxYZzcwig3YJ4giOvbhjFOck2KZei8937CYcmMup-FtxYQLCrB8DvAXiDllLYkvOdoG/exec';
 const SERVER_URL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : SERVER_ADDR;   // test copies on this computer stay off the real scoreboard
 const net = { players: null, ok: false, at: 0, busy: null, taken: [], clock: 0 };
-const isOnline = p => !!p && (p.i >= 0 || (p.seen > 0 && Date.now() + net.clock - p.seen < 75000));   // had the game open in the last minute or so
+const isOnline = p => !!p && (p.i === current || (p.seen > 0 && Date.now() + net.clock - p.seen < 75000));   // had the game open in the last minute or so
 function pid(i) {                                        // each account's own id on the scoreboard (the name can change, this cannot)
   let v = store.get('pid', i);
   if (!/^p[a-z0-9]{15}$/.test(v || '')) {
@@ -2492,10 +2492,11 @@ const MENUS = { title: () => showTitle(), server: () => showServer(), board: () 
 function sync(now) {
   if (!SERVER_URL) return;
   if (net.busy || Date.now() - net.at < (now ? 5000 : 20000)) return;
-  const body = { a: 'sync', players: accounts.map((n, i) => { const p = person(i); return { id: p.id, name: p.name, level: p.level, stars: p.stars, things: p.things, avatar: p.avatar, trips: p.trips }; }) };
+  // every account once when the game opens, after that only the one playing, so the others do not look online
+  const body = { a: 'sync', players: accounts.map((n, i) => i).filter(i => !net.sentAll || i === current).map(i => { const p = person(i); return { id: p.id, name: p.name, level: p.level, stars: p.stars, things: p.things, avatar: p.avatar, trips: p.trips }; }) };
   if (!mem.dm_net_claimed) body.claim = readOwners().map(i => pid(i));
   net.busy = call(body).then(d => {
-    memSet('dm_net_claimed', '1');
+    memSet('dm_net_claimed', '1'); net.sentAll = true;
     if (Array.isArray(d.gifts) && d.gifts.length) {
       let box = [];
       try { box = JSON.parse(mem.dm_inbox || '[]'); } catch (e) {}
@@ -2506,13 +2507,13 @@ function sync(now) {
   }, () => { net.ok = false; net.at = Date.now(); }).then(() => { net.busy = null; if (MENUS[S.state]) MENUS[S.state](); });
 }
 const nameUsedOnline = (name, i) => (net.players || []).some(p => p.i !== i && p.i < 0 && p.name.toLowerCase() === name.toLowerCase());
-function showServer() {                                  // the Server Players button: everybody, with a gift button each
+function showServer() {                                  // the Server Players button: who is playing right now, with a gift button each
   S.state = 'server';
   $('title').classList.add('hidden'); $('server').classList.remove('hidden');
   sync(true);
-  const all = everybody(), box = $('serverList');
-  $('serverNote').textContent = !SERVER_URL ? 'Everybody on this device. Tap 🎁 to give someone a gift.'
-    : net.ok ? `Everybody on the server: ${all.length} player${all.length === 1 ? '' : 's'} from every device. Tap 🎁 to give someone a gift.`
+  const all = everybody().filter(isOnline), box = $('serverList');
+  $('serverNote').textContent = !SERVER_URL ? 'Only you are here. The server works on kidzee.world.'
+    : net.ok ? all.length > 1 ? `${all.length} players are online right now. Tap 🎁 to give someone a gift.` : 'You are the only one online right now. The Leaderboard shows everybody who has played.'
     : net.busy ? 'Looking for players on the server...' : 'The server did not answer, so this list may be old or only this device.';
   box.textContent = '';
   for (const p of all.slice(0, 200)) {
@@ -2625,7 +2626,7 @@ $('friendBack').onclick = () => { $('friends').classList.add('hidden'); showTitl
 // (every 5 seconds while waiting for a battle answer). While flying, a quiet check-in keeps this player shown as online.
 setInterval(() => {
   if (document.hidden || S.state === 'brawl') return;
-  const menu = S.state === 'title' || S.state === 'friends';
+  const menu = S.state === 'title' || S.state === 'friends' || S.state === 'server';
   if (brawlWait && Date.now() > brawlWait.until) { const n = brawlWait.name; brawlWait = null; if (S.state === 'friends') showFriends(`${n} did not answer the battle request.`); }
   if (menu && document.activeElement !== $('friendFind')) sync(!!brawlWait);
   else if (!menu && Date.now() - net.at > 45000) sync();
