@@ -150,6 +150,15 @@
   #qNote.bad { color: #c0392b; }
   .keys { font-size: 15px; background: #eef2ff; border-radius: 12px; padding: 8px 12px; margin-top: 8px; }
 
+  /* welcome tutorial */
+  #tut { z-index: 20; background: rgba(8, 9, 36, .82); }
+  #tut .card { width: 640px; padding: 16px 30px 18px; }
+  #tutIcon { font-size: 76px; line-height: 1.1; }
+  #tutHead { font-size: 34px; margin: 4px 0; }
+  #tutText { font-size: 23px; line-height: 1.35; min-height: 124px; margin: 8px 0; }
+  #tutStep { font-size: 20px; letter-spacing: 5px; margin: 0 0 6px; color: #27348b; }
+  #tutSkip { margin-right: 14px; }
+
   /* math */
   #math { justify-content: flex-start; padding-left: 24px; }
   #math .card { width: 610px; margin-top: 44px; padding: 12px 20px 14px; }
@@ -412,6 +421,17 @@
     </div>
   </div>
 
+  <div id="tut" class="screen hidden">
+    <div class="card">
+      <div id="tutIcon"></div>
+      <h2 id="tutHead"></h2>
+      <p id="tutText"></p>
+      <p id="tutStep"></p>
+      <button class="small" id="tutSkip" style="background:#cfe0ff">Skip</button>
+      <button class="big" id="tutNext">Continue ▶</button>
+    </div>
+  </div>
+
   <button id="mute" title="Sound on/off">🔊</button>
 </div>
 
@@ -422,7 +442,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-16';
+const BUILD = '2026-12-30-17';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2528,6 +2548,30 @@ function showServer(everyone) {
       me ? 'This is you' : '🎁 Gift', '', me ? null : () => giftPerson(p)));
   }
 }
+/* ---------- the welcome tutorial a new player sees once ---------- */
+const TUT = [
+  ['👋', 'Hi! Welcome to Journey to Earth!', 'This is a math game in space. You fly a spaceship all the way from Planet Zib to Earth.'],
+  ['🧑‍🚀', 'Pick your pilot', 'On the front page, choose who flies the ship and choose your grade. Then press Blast off!'],
+  ['🚀', 'Fly and zap', 'Move the ship with your finger, the mouse or the arrow keys. Hold down to zap the bad guys before they bonk you.'],
+  ['🔢', 'Solve the math', 'Space puzzles block the road. Answer 3 math problems to get past each one. A wrong answer costs 10 points, so think first!'],
+  ['👑', 'Beat King Grumble', 'At the end, the boss King Grumble is waiting. Beat him and land on Earth to win 500 stars and go up 5 levels.'],
+  ['⭐', 'Spend your stars', 'Use your stars in the Avatar Shop, the Spaceship Shop and the Pet Shop. Pets fly along and help you zap.'],
+  ['👫', 'Play with friends', 'Add friends, send gifts, challenge a friend to a battle, and climb the Leaderboard. Have fun!']
+];
+let tutAt = 0;
+function showTut(n) {
+  tutAt = n;
+  const t = TUT[n];
+  $('tutIcon').textContent = t[0]; $('tutHead').textContent = t[1]; $('tutText').textContent = t[2];
+  $('tutStep').textContent = TUT.map((x, i) => i === n ? '●' : '○').join('');
+  $('tutNext').textContent = n === TUT.length - 1 ? "Let's play! 🚀" : 'Continue ▶';
+  $('tutSkip').classList.toggle('hidden', n === TUT.length - 1);
+  $('tut').classList.remove('hidden');
+}
+function endTut() { store.set('tut', '1'); $('tut').classList.add('hidden'); }
+$('tutNext').onclick = () => tutAt < TUT.length - 1 ? showTut(tutAt + 1) : endTut();
+$('tutSkip').onclick = endTut;
+
 $('serverBtn').onclick = () => showServer(false);
 $('allBtn').onclick = () => showServer(true);
 
@@ -3018,6 +3062,7 @@ function showTitle() {
   showBrawlAsk();
   const asking = namesIn('freq', current).length;
   $('allBtn').classList.toggle('hidden', !readOwners().includes(current));
+  if (!store.get('tut') && !trips && $('rest').classList.contains('hidden')) { if ($('tut').classList.contains('hidden')) showTut(0); } else $('tut').classList.add('hidden');
   $('friendDot').textContent = asking; $('friendDot').classList.toggle('hidden', !asking);
   refreshRank();
   $('lvBadge').textContent = `Level ${playerLevel()}` + (rk ? `\n${['🛡️ Admin', '⚔️ Super Admin', '👑 Owner'][rk - 1]}` : '');
