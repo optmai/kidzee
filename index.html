@@ -247,6 +247,7 @@
         <button id="serverBtn">🌐 Server Players</button>
         <button id="boardBtn">🏆 Leaderboard</button>
         <button id="ownerBtn">👑 Owners</button>
+        <button id="allBtn" class="hidden" style="background:#ffd9f0">📜 All Players</button>
         <button id="friendBtn">👫 Friends<i id="friendDot" class="hidden"></i></button>
       </div>
       <p id="qMode"></p>
@@ -276,7 +277,7 @@
 
   <div id="server" class="screen hidden">
     <div class="card" style="width:740px">
-      <h2>🌐 Server Players</h2>
+      <h2 id="serverHead">🌐 Server Players</h2>
       <p id="serverNote">Players who are online right now.</p>
       <div class="pick many" id="serverList"></div>
       <button class="small" id="serverBack" style="background:#cfe0ff">◀ Back</button>
@@ -421,7 +422,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-15';
+const BUILD = '2026-12-30-16';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2507,23 +2508,28 @@ function sync(now) {
   }, () => { net.ok = false; net.at = Date.now(); }).then(() => { net.busy = null; if (MENUS[S.state]) MENUS[S.state](); });
 }
 const nameUsedOnline = (name, i) => (net.players || []).some(p => p.i !== i && p.i < 0 && p.name.toLowerCase() === name.toLowerCase());
-function showServer() {                                  // the Server Players button: who is playing right now, with a gift button each
+let serverAll = false;                                   // owners can open the list of everybody who has ever played
+function showServer(everyone) {
+  if (everyone !== undefined) serverAll = !!everyone && readOwners().includes(current);                                  // the Server Players button: who is playing right now, with a gift button each
   S.state = 'server';
   $('title').classList.add('hidden'); $('server').classList.remove('hidden');
   sync(true);
-  const all = everybody().filter(isOnline), box = $('serverList');
+  const all = serverAll ? everybody() : everybody().filter(isOnline), box = $('serverList');
+  $('serverHead').textContent = serverAll ? '📜 All Players That Have Played' : '🌐 Server Players';
   $('serverNote').textContent = !SERVER_URL ? 'Only you are here. The server works on kidzee.world.'
+    : net.ok && serverAll ? `Everybody who has ever played: ${all.length} player${all.length === 1 ? '' : 's'} from every device. 🟢 means online now.`
     : net.ok ? all.length > 1 ? `${all.length} players are online right now. Tap 🎁 to give someone a gift.` : 'You are the only one online right now. The Leaderboard shows everybody who has played.'
     : net.busy ? 'Looking for players on the server...' : 'The server did not answer, so this list may be old or only this device.';
   box.textContent = '';
   for (const p of all.slice(0, 200)) {
     const me = p.i === current, pic = document.createElement('img');
     pic.src = img[p.avatar].src; pic.alt = '';
-    box.appendChild(shopItem(me ? 'item own' : 'item', pic, (p.owner ? '👑 ' : '') + p.name, `Level ${p.level} · ⭐ ${p.stars}`,
+    box.appendChild(shopItem(me ? 'item own' : 'item', pic, (serverAll && isOnline(p) ? '🟢 ' : '') + (p.owner ? '👑 ' : '') + p.name, `Level ${p.level} · ⭐ ${p.stars}`,
       me ? 'This is you' : '🎁 Gift', '', me ? null : () => giftPerson(p)));
   }
 }
-$('serverBtn').onclick = () => showServer();
+$('serverBtn').onclick = () => showServer(false);
+$('allBtn').onclick = () => showServer(true);
 
 /* ---------- friends: search for a player, ask to be friends, and answer the people who ask you ---------- */
 // Each account keeps its friends, the requests it got ('freq') and the requests it sent ('fout').
@@ -3011,6 +3017,7 @@ function showTitle() {
   $('acctBtn').textContent = '👤 ' + accounts[current] + ' ▾';
   showBrawlAsk();
   const asking = namesIn('freq', current).length;
+  $('allBtn').classList.toggle('hidden', !readOwners().includes(current));
   $('friendDot').textContent = asking; $('friendDot').classList.toggle('hidden', !asking);
   refreshRank();
   $('lvBadge').textContent = `Level ${playerLevel()}` + (rk ? `\n${['🛡️ Admin', '⚔️ Super Admin', '👑 Owner'][rk - 1]}` : '');
