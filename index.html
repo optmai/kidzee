@@ -278,6 +278,10 @@
         <input id="acctNewName" maxlength="12" placeholder="New name" autocomplete="off">
         <button class="small" id="acctSave">✔ Save name</button>
       </div>
+      <div class="row hidden" id="acctGone">
+        <button class="small" id="acctRemove" style="background:#ffb3a8">🗑️ Remove account</button>
+        <button class="small hidden" id="acctKeep" style="background:#c9f3ec">No, keep it</button>
+      </div>
       <p id="acctNote" style="min-height:22px;font-weight:bold;color:#c0392b"></p>
       <button class="small" id="acctEdit" style="background:#ffe9a8">✏️ Edit a name</button>
       <button class="small" id="acctBack" style="background:#cfe0ff">◀ Back</button>
@@ -442,7 +446,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-20';
+const BUILD = '2026-12-30-21';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2403,8 +2407,10 @@ function person(i) {
            best: Math.max(0, Math.floor(+store.get('best', i) || 0)),
            stars: Math.max(0, Math.floor(+store.get('stars', i) || 0)),
            things: has.length + readList('pets', i).length + Object.keys(UPGRADES).reduce((n, k) => n + Math.max(0, Math.floor(+u[k] || 0)), 0),
-           avatar: av in NAMES && (av in RANK ? unlocked(av, i) : !(av in SHOP) || has.includes(av)) ? av : 'leo' };
+           avatar: av in NAMES && (av in RANK ? unlocked(av, i) : !(av in SHOP) || has.includes(av)) ? av : firstLook(i) };
 }
+// a player who has not picked a pilot yet still gets a look of their own, not always Leo
+function firstLook(i) { const id = store.get('pid', i) || String(i); let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 9973; return ['luna', 'leo', 'nova', 'kai'][n % 4]; }
 // everybody: the players on this device, plus (when the online scoreboard answers) the players on every other device
 function everybody() {
   const here = accounts.map((n, i) => person(i)), ids = new Set(here.map(p => p.id));
@@ -2974,6 +2980,7 @@ $('giftBack').onclick = () => { $('gift').classList.add('hidden'); showTitle(); 
 
 /* ---------- accounts ---------- */
 const ACCT_HELP = 'Each account keeps its own stars, avatars, spaceship upgrades and Earth. Everything is saved for next time. Tap one to play as that player.';
+let removing = false;               // true after the first tap on "Remove account": the next tap really removes it
 let editing = null;                 // null = picking who plays, 'pick' = choosing a name to edit, a number = renaming that account
 function showAccounts(note) {
   S.state = 'accounts';
@@ -2981,6 +2988,10 @@ function showAccounts(note) {
   $('acctHelp').textContent = !edit ? ACCT_HELP : renaming ? `Type a new name for ${accounts[editing]}. The stars and stuff stay the same.`
                                                            : 'Tap the account whose name you want to change.';
   $('acctRename').classList.toggle('hidden', !renaming);
+  if (!renaming) removing = false;
+  $('acctGone').classList.toggle('hidden', !renaming);
+  $('acctRemove').textContent = removing ? '🗑️ Yes, remove it forever' : '🗑️ Remove account';
+  $('acctKeep').classList.toggle('hidden', !removing);
   $('acctEdit').textContent = edit ? '✖ Stop editing' : '✏️ Edit a name';
   $('title').classList.add('hidden'); $('accounts').classList.remove('hidden');
   $('acctNote').textContent = note || '';
@@ -2997,7 +3008,46 @@ function showAccounts(note) {
   });
   $('acctNew').classList.toggle('hidden', edit || accounts.length >= 6);
 }
-$('acctEdit').onclick = () => { editing = editing === null ? 'pick' : null; showAccounts(); };
+$('acctEdit').onclick = () => { editing = editing === null ? 'pick' : null; removing = false; showAccounts(); };
+// Take one of this device's accounts away for good: its stars, things, friends and its place on the server.
+// Only accounts on this device can be removed, never another player.
+const SHARED_KEYS = ['accounts', 'inbox', 'net_claimed', 'owners', 'play', 'rev', 'seen'];
+function accountData(i) {                                // everything account i has saved: { key: text }
+  const out = {};
+  for (const k in mem) {
+    const m = /^dm_a(\d+)_(.+)$/.exec(k);
+    if (m) { if (+m[1] === i) out[m[2]] = mem[k]; }
+    else if (i === 0 && k.startsWith('dm_') && !SHARED_KEYS.includes(k.slice(3))) out[k.slice(3)] = mem[k];
+  }
+  return out;
+}
+function removeAccount(i) {
+  if (!(i >= 0 && i < accounts.length)) return;
+  const name = accounts[i], id = store.get('pid', i);
+  if (SERVER_URL && /^p[a-z0-9]{15}$/.test(id || '')) call({ a: 'remove', id }).then(d => { takeIn(d); if (MENUS[S.state]) MENUS[S.state](); }, () => {});
+  const all = accounts.map((n, k) => accountData(k));
+  const owners = readOwners().filter(o => o !== i).map(o => o > i ? o - 1 : o);
+  all.splice(i, 1); accounts.splice(i, 1);
+  if (!accounts.length) { accounts = ['Player 1']; all.push({}); }
+  for (let k = 0; k <= accounts.length; k++) {           // write every account into its new slot, and empty the slot left over
+    const now = all[k] || {}, was = accountData(k);
+    for (const key in was) if (!(key in now)) memSet(keyFor(key, k), '');
+    for (const key in now) memSet(keyFor(key, k), now[key]);
+  }
+  memSet('dm_owners', JSON.stringify(owners));
+  current = current > i ? current - 1 : current === i ? 0 : current;
+  current = Math.min(current, accounts.length - 1);
+  saveAccounts(); loadAccount();
+  net.players = (net.players || []).filter(p => p.id !== id);
+  editing = null; removing = false;
+  showAccounts(`${name} was removed.`);
+}
+$('acctRemove').onclick = () => {
+  if (typeof editing !== 'number') return;
+  if (!removing) { removing = true; return showAccounts(`Really remove ${accounts[editing]}? All the stars and stuff will be gone forever.`); }
+  removeAccount(editing);
+};
+$('acctKeep').onclick = () => { removing = false; showAccounts(); };
 $('acctSave').onclick = () => {
   if (typeof editing !== 'number') return;
   const name = $('acctNewName').value.trim().replace(/\s+/g, ' ').slice(0, 12), old = accounts[editing];
