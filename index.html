@@ -77,7 +77,8 @@
   #giftAmount { font: 17px "Chalkboard SE", "Comic Sans MS", sans-serif; border: 3px solid #1b1b1f; border-radius: 12px;
                 padding: 6px 10px; width: 260px; -webkit-user-select: text; user-select: text; }
   #lvBadge { white-space: pre; position: absolute; left: 104px; top: 13px; font-size: 14px; line-height: 1.1; text-align: left; color: #27348b; }
-  #acctBtn { position: absolute; right: 14px; top: 12px; background: #fff; font-size: 15px; padding: 4px 12px; }
+  #acctBtn { position: absolute; right: 14px; top: 12px; background: #fff; font-size: 15px; padding: 4px 12px;
+             max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #acctMenu { position: absolute; right: 14px; top: 50px; z-index: 5; width: 230px; max-height: 250px; overflow-y: auto;
               background: #fffdf6; border: 4px solid #1b1b1f; border-radius: 14px; box-shadow: 0 6px 0 rgba(0,0,0,.3);
               padding: 6px; display: flex; flex-direction: column; gap: 6px; }
@@ -108,7 +109,9 @@
   #friendList h3 { margin: 8px 0 2px; font-size: 16px; color: #27348b; }
   #friendList .frow { display: flex; align-items: center; gap: 8px; padding: 3px 6px; font-size: 17px; }
   #friendList .frow img { height: 34px; width: 28px; object-fit: contain; }
-  #friendList .frow b { flex: 1; }
+  #friendList .frow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #friendList .frow button { white-space: nowrap; flex: none; }
+  #friendList .frow span { flex: none; }
   #friendList .frow span { font-size: 14px; }
   #friendList button { font-size: 15px; font-weight: bold; padding: 2px 10px; border-width: 3px; background: #c9f3ec; box-shadow: 0 2px 0 #1b1b1f; }
   #friendList button.no { background: #ffd9e8; }
@@ -132,7 +135,7 @@
   #boardRows { max-height: 290px; overflow-y: auto; display: grid; grid-template-columns: 34px 1fr 80px 110px 90px 92px; gap: 5px 8px; align-items: center;
                font-size: 17px; text-align: left; margin: 8px 0; }
   #boardRows .head { font-size: 14px; font-weight: bold; color: #27348b; }
-  #boardRows .who { display: flex; align-items: center; gap: 8px; font-weight: bold; }
+  #boardRows .who { display: flex; align-items: center; gap: 8px; font-weight: bold; min-width: 0; overflow-wrap: anywhere; }
   #boardRows img { height: 36px; width: 30px; object-fit: contain; }
   #boardRows button { font-size: 15px; font-weight: bold; padding: 2px 8px; border-width: 3px; background: #ffd9e8; box-shadow: 0 2px 0 #1b1b1f; }
   #boardRows .me { color: #e8483f; }
@@ -271,11 +274,11 @@
          Everything is saved for next time. Tap one to play as that player.</p>
       <div class="row" id="acctList" style="margin:10px 0"></div>
       <div class="row" id="acctNew">
-        <input id="acctName" maxlength="12" placeholder="New player name" autocomplete="off">
+        <input id="acctName" maxlength="20" placeholder="New player name" autocomplete="off">
         <button class="small" id="acctAdd">➕ Make account</button>
       </div>
       <div class="row hidden" id="acctRename">
-        <input id="acctNewName" maxlength="12" placeholder="New name" autocomplete="off">
+        <input id="acctNewName" maxlength="20" placeholder="New name" autocomplete="off">
         <button class="small" id="acctSave">✔ Save name</button>
       </div>
       <div class="row hidden" id="acctGone">
@@ -312,7 +315,7 @@
   <div id="friends" class="screen hidden">
     <div class="card" style="width:700px">
       <h2>👫 Friends</h2>
-      <div class="row"><input id="friendFind" maxlength="12" placeholder="Search for a player's name" autocomplete="off" style="width:300px"></div>
+      <div class="row"><input id="friendFind" maxlength="20" placeholder="Search for a player's name" autocomplete="off" style="width:300px"></div>
       <div id="friendList"></div>
       <p id="friendNote" style="min-height:22px;font-weight:bold;color:#27348b"></p>
       <button class="small" id="friendBack" style="background:#cfe0ff">◀ Back</button>
@@ -447,7 +450,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-22';
+const BUILD = '2026-12-31-1';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -1157,7 +1160,7 @@ function readAccounts() {
   try {
     const saved = JSON.parse(mem.dm_accounts || 'null');
     if (saved && Array.isArray(saved.names) && saved.names.length) {
-      accounts = saved.names.map(n => String(n).slice(0, 12)).slice(0, 6);
+      accounts = saved.names.map(n => String(n).slice(0, 20)).slice(0, 6);
       current = Math.max(0, Math.min(accounts.length - 1, saved.current | 0));
     }
   } catch (e) {}
@@ -2448,7 +2451,7 @@ const num = (v, max) => { v = Math.floor(+v); return v > 0 ? Math.min(v, max) : 
 function takeIn(d) {                                     // remember what the scoreboard said (it is somebody else's text: clean every value)
   const mine = accounts.map((n, i) => pid(i));
   net.players = d.players.filter(p => p && /^p[a-z0-9]{15}$/.test(p.id) && typeof p.name === 'string' && p.name.trim()).slice(0, 2000).map(p => ({
-    i: mine.indexOf(p.id), id: p.id, name: p.name.replace(/\s+/g, ' ').trim().slice(0, 12), level: num(p.level, 1e12) || 1, stars: num(p.stars, 1e12),
+    i: mine.indexOf(p.id), id: p.id, name: p.name.replace(/\s+/g, ' ').trim().slice(0, 20), level: num(p.level, 1e12) || 1, stars: num(p.stars, 1e12),
     things: num(p.things, 1000), trips: num(p.trips, 1e12), best: '', avatar: p.avatar in NAMES ? p.avatar : 'leo', owner: !!p.owner, ownerAt: +p.ownerAt || 0, seen: +p.seen || 0 }));
   net.clock = (+d.now || Date.now()) - Date.now();          // how far the scoreboard's clock is from this device's
   net.ok = true; net.at = Date.now();
@@ -2465,7 +2468,7 @@ function openInbox() {
   for (const g of box) {
     const i = accounts.findIndex((n, k) => pid(k) === g.to);
     if (i < 0 || !g) continue;
-    const n = num(g.n, 999999), item = String(g.item || ''), from = String(g.fromName || 'A friend').slice(0, 12);
+    const n = num(g.n, 999999), item = String(g.item || ''), from = String(g.fromName || 'A friend').slice(0, 20);
     if (g.kind === 'pet' && (item === 'brawl' || item === 'brawlyes' || item === 'brawlno')) {   // a battle challenge, or the answer to ours
       const who = from.replace(/\s+/g, ' ').trim();
       if (!who || i !== current) continue;
@@ -2597,13 +2600,13 @@ const friendsOf = i => readList('friends', i).filter(f => f && typeof f.name ===
 const namesIn = (k, i) => readList(k, i).filter(n => typeof n === 'string' && n).slice(-50);
 const findPlayer = name => everybody().find(p => low(p.name) === low(name));
 function addFriend(i, name) {
-  name = String(name).slice(0, 12);
+  name = String(name).slice(0, 20);
   const fr = friendsOf(i), p = findPlayer(name);
   if (!fr.some(f => low(f.name) === low(name))) { fr.push({ name, id: p ? p.id : '' }); store.set('friends', JSON.stringify(fr), i); }
   for (const k of ['freq', 'fout']) store.set(k, JSON.stringify(namesIn(k, i).filter(n => low(n) !== low(name))), i);
 }
 function friendAsk(i, name) {                            // account i was asked by `name`
-  name = String(name).slice(0, 12);
+  name = String(name).slice(0, 20);
   if (low(name) === low(accounts[i]) || friendsOf(i).some(f => low(f.name) === low(name))) return 'already';
   if (namesIn('fout', i).some(n => low(n) === low(name))) { addFriend(i, name); return 'friends'; }   // they asked each other
   const q = namesIn('freq', i);
@@ -3056,7 +3059,7 @@ $('acctKeep').onclick = () => { removing = false; showAccounts(); };
 $('acctGoneBtn').onclick = () => { editing = 'pick'; goneMode = true; showAccounts(); };
 $('acctSave').onclick = () => {
   if (typeof editing !== 'number') return;
-  const name = $('acctNewName').value.trim().replace(/\s+/g, ' ').slice(0, 12), old = accounts[editing];
+  const name = $('acctNewName').value.trim().replace(/\s+/g, ' ').slice(0, 20), old = accounts[editing];
   if (!name) return showAccounts('Type the new name first.');
   if (accounts.some((n, i) => i !== editing && n.toLowerCase() === name.toLowerCase()) || nameUsedOnline(name, editing)) return showAccounts('That name is already used. Pick another one.');
   accounts[editing] = name; saveAccounts(); net.at = 0;
@@ -3098,7 +3101,7 @@ $('acctBtn').onclick = e => {
 addEventListener('click', e => { if (!e.target.closest('#acctMenu')) closeMenu(); });
 $('acctBack').onclick = () => { editing = null; $('accounts').classList.add('hidden'); showTitle(); };
 $('acctAdd').onclick = () => {
-  const name = $('acctName').value.trim().replace(/\s+/g, ' ').slice(0, 12);
+  const name = $('acctName').value.trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!name) return showAccounts('Type a name for the new player first.');
   if (accounts.some(n => n.toLowerCase() === name.toLowerCase()) || nameUsedOnline(name, -2)) return showAccounts('That name is already used. Pick another one.');
   if (accounts.length >= 6) return;
