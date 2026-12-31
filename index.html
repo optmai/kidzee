@@ -442,7 +442,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-17';
+const BUILD = '2026-12-30-18';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2525,6 +2525,13 @@ function sync(now) {
     }
     net.taken = Array.isArray(d.taken) ? d.taken : [];
     takeIn(d);
+    // a player still on a starting name like "Player 1" cannot join the server (the name is not their own):
+    // give them a name of their own, so friends on other devices can find them. They can still change it.
+    let renamed = false;
+    accounts.forEach((n, i) => {
+      if (net.taken.includes(pid(i)) && /^player \d{1,2}$/i.test(n.trim())) { accounts[i] = 'Player ' + Math.floor(1000 + Math.random() * 9000); renamed = true; }
+    });
+    if (renamed) { saveAccounts(); net.sentAll = false; net.at = 0; setTimeout(() => sync(true), 300); }
   }, () => { net.ok = false; net.at = Date.now(); }).then(() => { net.busy = null; if (MENUS[S.state]) MENUS[S.state](); });
 }
 const nameUsedOnline = (name, i) => (net.players || []).some(p => p.i !== i && p.i < 0 && p.name.toLowerCase() === name.toLowerCase());
@@ -2651,12 +2658,13 @@ function showFriends(note) {
     if (!hits.length) empty('Nobody with that name. Check the spelling, or ask them to open the game first.');
     for (const p of hits) {
       const isFriend = friends.some(f => low(f.name) === low(p.name)), asked = sent.some(n => low(n) === low(p.name)), asksMe = asks.some(n => low(n) === low(p.name));
-      row(p.name, p, about(p), isFriend ? [['✔ Friends', null]] : asked ? [['Request sent', null]] : asksMe ? [] : [
+      row(p.name, p, about(p), [...(isFriend ? [['✔ Friends', null]] : asked ? [['Request sent', null]] : asksMe ? [] : [
         ['➕ Add friend', () => friendSend(p, 'friend', ok => {
           if (!ok) return showFriends('The server did not answer. Try again in a moment.');
           store.set('fout', JSON.stringify([...sent.filter(n => low(n) !== low(p.name)), p.name]));
           sfx.good(); showFriends(`Friend request sent to ${p.name}! They will see it on their front page.`);
-        })]]);
+        })]]),
+        ['⚔️ Battle', () => askBrawl(p), 'fight'], ['🎁 Gift', () => { $('friends').classList.add('hidden'); giftPerson(p); }]]);
     }
   }
   head(`My friends (${friends.length})`);
