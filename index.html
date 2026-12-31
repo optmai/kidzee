@@ -442,7 +442,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-19';
+const BUILD = '2026-12-30-20';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3138,6 +3138,8 @@ function fit() {
     const r = box.getBoundingClientRect(), off = vv ? vv.offsetTop : 0;
     if (r.bottom > off + seen - 10) top -= r.bottom - (off + seen - 10);
     else if (r.top < off + 6) top += off + 6 - r.top;
+    // never let the game leave the part of the screen you can see
+    top = Math.max(off + seen - VH * s, Math.min(off, top));
     st.style.top = top + 'px';
   }
   document.body.classList.toggle('phone', Math.min(sw, sh) < 500 && matchMedia('(hover: none) and (pointer: coarse)').matches);
@@ -3152,10 +3154,10 @@ function scroller(el) {
 }
 document.addEventListener('touchmove', e => { if (e.touches.length > 1 || !scroller(e.target)) e.preventDefault(); }, { passive: false });
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
-const unmove = () => { if (scrollX || scrollY) scrollTo(0, 0); };   // the keyboard can leave the page pushed up: put it back
+const unmove = () => { if (scrollX || scrollY) scrollTo(0, 0); fit(); };   // the keyboard can leave the page pushed up: put it back
 addEventListener('scroll', unmove); document.addEventListener('focusout', () => setTimeout(unmove, 80));
 addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 200));
-if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', fit); window.visualViewport.addEventListener('scroll', fit); }
 document.addEventListener('focusin', () => setTimeout(fit, 50)); document.addEventListener('focusout', () => setTimeout(fit, 120));
 fit();
 </script>
