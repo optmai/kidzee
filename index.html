@@ -284,6 +284,7 @@
       </div>
       <p id="acctNote" style="min-height:22px;font-weight:bold;color:#c0392b"></p>
       <button class="small" id="acctEdit" style="background:#ffe9a8">✏️ Edit a name</button>
+      <button class="small" id="acctGoneBtn" style="background:#ffb3a8">🗑️ Remove an account</button>
       <button class="small" id="acctBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
@@ -446,7 +447,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-21';
+const BUILD = '2026-12-30-22';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2980,15 +2981,18 @@ $('giftBack').onclick = () => { $('gift').classList.add('hidden'); showTitle(); 
 
 /* ---------- accounts ---------- */
 const ACCT_HELP = 'Each account keeps its own stars, avatars, spaceship upgrades and Earth. Everything is saved for next time. Tap one to play as that player.';
+let goneMode = false;                // true while choosing which account to remove
 let removing = false;               // true after the first tap on "Remove account": the next tap really removes it
 let editing = null;                 // null = picking who plays, 'pick' = choosing a name to edit, a number = renaming that account
 function showAccounts(note) {
   S.state = 'accounts';
   const edit = editing !== null, renaming = typeof editing === 'number';
   $('acctHelp').textContent = !edit ? ACCT_HELP : renaming ? `Type a new name for ${accounts[editing]}. The stars and stuff stay the same.`
-                                                           : 'Tap the account whose name you want to change.';
+                                                           : goneMode ? 'Tap the account you want to remove.' : 'Tap the account whose name you want to change.';
   $('acctRename').classList.toggle('hidden', !renaming);
   if (!renaming) removing = false;
+  if (editing !== 'pick') goneMode = false;
+  $('acctGoneBtn').classList.toggle('hidden', edit);
   $('acctGone').classList.toggle('hidden', !renaming);
   $('acctRemove').textContent = removing ? '🗑️ Yes, remove it forever' : '🗑️ Remove account';
   $('acctKeep').classList.toggle('hidden', !removing);
@@ -3001,8 +3005,9 @@ function showAccounts(note) {
     const b = document.createElement('button');
     b.textContent = `${name}  ⭐ ${Math.max(0, Math.floor(+store.get('stars', i) || 0))}`;
     if (edit ? i === editing : i === current) b.className = 'on';
-    if (edit) b.textContent = '✏️ ' + name;
-    b.onclick = edit ? () => { editing = i; showAccounts(); const box = $('acctNewName'); box.value = accounts[i]; box.focus(); box.select(); }
+    if (edit) b.textContent = (goneMode ? '🗑️ ' : '✏️ ') + name;
+    b.onclick = edit && goneMode ? () => { editing = i; removing = true; $('acctNewName').value = accounts[i]; showAccounts(`Really remove ${accounts[i]}? All the stars and stuff will be gone forever.`); }
+              : edit ? () => { editing = i; showAccounts(); const box = $('acctNewName'); box.value = accounts[i]; box.focus(); box.select(); }
                      : () => switchAccount(i);
     list.appendChild(b);
   });
@@ -3048,6 +3053,7 @@ $('acctRemove').onclick = () => {
   removeAccount(editing);
 };
 $('acctKeep').onclick = () => { removing = false; showAccounts(); };
+$('acctGoneBtn').onclick = () => { editing = 'pick'; goneMode = true; showAccounts(); };
 $('acctSave').onclick = () => {
   if (typeof editing !== 'number') return;
   const name = $('acctNewName').value.trim().replace(/\s+/g, ' ').slice(0, 12), old = accounts[editing];
@@ -3083,6 +3089,10 @@ $('acctBtn').onclick = e => {
   ed.className = 'new'; ed.style.background = '#ffe9a8'; ed.textContent = '✏️ Edit a name';
   ed.onclick = () => { closeMenu(); editing = 'pick'; showAccounts(); };
   menu.appendChild(ed);
+  const rm = document.createElement('button');
+  rm.className = 'new'; rm.style.background = '#ffb3a8'; rm.textContent = '🗑️ Remove an account';
+  rm.onclick = () => { closeMenu(); editing = 'pick'; goneMode = true; showAccounts(); };
+  menu.appendChild(rm);
   menu.classList.remove('hidden');
 };
 addEventListener('click', e => { if (!e.target.closest('#acctMenu')) closeMenu(); });
