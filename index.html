@@ -442,7 +442,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-30-18';
+const BUILD = '2026-12-30-19';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3110,9 +3110,16 @@ if (hot && hot.ready) hot.ready(boot); else boot({});
 
 // Make the picture the same shape as the screen so it fills an iPhone, an iPad or a computer window.
 // A wide screen gets a wider play field; a tall one gets extra sky above and below the play field.
+let fullSize = null;                                      // the screen's size while no keyboard is showing
 function fit() {
-  const vv = window.visualViewport, sw = vv ? vv.width : innerWidth, sh = vv ? vv.height : innerHeight;
-  if (!sw || !sh) return;
+  const vv = window.visualViewport, sw = vv ? vv.width : innerWidth, seen = vv ? vv.height : innerHeight;
+  if (!sw || !seen) return;
+  // The on-screen keyboard makes the visible part shorter. Keep the game at its size and only slide it up,
+  // so the box being typed in stays in view, instead of squeezing the whole game into the strip above the keyboard.
+  const box = document.activeElement, typing = !!box && /^(INPUT|TEXTAREA)$/.test(box.tagName) && matchMedia('(pointer: coarse)').matches;
+  const keys = typing && fullSize && Math.abs(fullSize.w - sw) < 2 && seen < fullSize.h - 60;
+  if (!typing || !fullSize || Math.abs(fullSize.w - sw) >= 2 || seen > fullSize.h) fullSize = { w: sw, h: seen };
+  const sh = keys ? fullSize.h : seen;
   const shape = sw / sh, st = $('stage');
   const w = shape >= 16 / 9 ? Math.min(1300, Math.round(H * shape)) : 960;
   const vh = shape >= 16 / 9 ? H : Math.min(900, Math.round(960 / shape));
@@ -3125,7 +3132,14 @@ function fit() {
   const s = Math.min(sw / W, sh / VH);
   st.style.transform = `scale(${s})`;
   st.style.left = (sw - W * s) / 2 + 'px';
-  st.style.top = (sh - VH * s) / 2 + 'px';
+  let top = (sh - VH * s) / 2;
+  st.style.top = top + 'px';
+  if (keys) {
+    const r = box.getBoundingClientRect(), off = vv ? vv.offsetTop : 0;
+    if (r.bottom > off + seen - 10) top -= r.bottom - (off + seen - 10);
+    else if (r.top < off + 6) top += off + 6 - r.top;
+    st.style.top = top + 'px';
+  }
   document.body.classList.toggle('phone', Math.min(sw, sh) < 500 && matchMedia('(hover: none) and (pointer: coarse)').matches);
   $('turn').classList.toggle('hidden', !(sh > sw && sw < 600 && matchMedia('(hover: none) and (pointer: coarse)').matches));   // only a real phone held upright, not a narrow window on a computer
 }
@@ -3142,6 +3156,7 @@ const unmove = () => { if (scrollX || scrollY) scrollTo(0, 0); };   // the keybo
 addEventListener('scroll', unmove); document.addEventListener('focusout', () => setTimeout(unmove, 80));
 addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 200));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+document.addEventListener('focusin', () => setTimeout(fit, 50)); document.addEventListener('focusout', () => setTimeout(fit, 120));
 fit();
 </script>
 </body>
