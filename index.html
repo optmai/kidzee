@@ -343,7 +343,6 @@
       <div class="pick" id="ownList"></div>
       <p id="ownMore" style="font-size:16px"></p>
       <button class="small hidden" id="ownJoin">👑 Become an owner</button>
-      <button class="small hidden" id="ownQuit" style="background:#ffd9e8">Stop being an owner</button>
       <button class="small" id="ownBack" style="background:#cfe0ff">◀ Back</button>
     </div>
   </div>
@@ -454,7 +453,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-10';
+const BUILD = '2027-01-01-11';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3013,7 +3012,6 @@ function showOwners(said) {
   const own = everybody().filter(p => p.owner).sort((a, b) => (a.ownerAt || 0) - (b.ownerAt || 0)).slice(0, 2), mine = readOwners().includes(current);
   $('ownNote').textContent = said || (mine ? `👑 ${accounts[current]}, you are an owner!` : own.length ? 'These are the owners.' : 'Nobody is an owner yet.');
   $('ownJoin').classList.toggle('hidden', mine || own.length >= 2);    // becoming an owner takes a press, so it cannot happen by accident
-  $('ownQuit').classList.toggle('hidden', !mine);
   const box = $('ownList');
   box.textContent = '';
   for (const p of own) {
@@ -3024,17 +3022,11 @@ function showOwners(said) {
     box.appendChild(item);
   }
   $('ownMore').textContent = own.length < 2 ? `${2 - own.length === 2 ? 'Two owner spots are' : 'One owner spot is'} still open. The first players to press "Become an owner" get them!`
-                                            : 'Both owner spots are taken. Nobody else can become an owner.';
+                                            : 'Both owner spots are taken. Owners stay owners forever, so nobody else can become one.';
 }
 function ownerNow() {
   grant('owner'); sfx.good();
   showOwners(`👑 ${accounts[current]}, you are an owner now! The Owner avatar, pet and spaceship core are yours for free.`);
-}
-function ownerGone() {
-  crew = crew.filter(w => w !== 'owner'); team = team.filter(k => k !== 'owner');
-  if (S.pilot === 'owner') { S.pilot = 'leo'; store.set('pilot', 'leo'); }
-  saveShop(); refreshRank();
-  showOwners(`${accounts[current]} is not an owner any more. The owner things are gone and the spot is open again.`);
 }
 let ownerBusy = false;
 function askOwner(on) {                                  // online: the scoreboard decides, so only two players in the whole world get a spot
@@ -3045,8 +3037,7 @@ function askOwner(on) {                                  // online: the scoreboa
     ownerBusy = false; takeIn(d);
     if (me !== current || S.state !== 'owners') return;
     const mine = readOwners().includes(me);
-    if (on) mine ? ownerNow() : showOwners('Both owner spots were already taken.');
-    else mine ? showOwners() : ownerGone();
+    mine ? ownerNow() : showOwners('Both owner spots were already taken.');   // an owner stays an owner forever: there is no way to give the spot back
   }, () => { ownerBusy = false; if (S.state === 'owners') showOwners('The server did not answer. Try again in a moment.'); });
 }
 $('ownJoin').onclick = () => {
@@ -3056,11 +3047,6 @@ $('ownJoin').onclick = () => {
   if (own.length >= 2) return showOwners();
   own.push(current); memSet('dm_owners', JSON.stringify(own));
   ownerNow();
-};
-$('ownQuit').onclick = () => {                           // give the spot back: the owner things go away with it
-  if (SERVER_URL) return askOwner(false);
-  memSet('dm_owners', JSON.stringify(readOwners().filter(i => i !== current)));
-  ownerGone();
 };
 $('ownerBtn').onclick = () => showOwners();
 $('ownBack').onclick = () => { $('owners').classList.add('hidden'); showTitle(); };
