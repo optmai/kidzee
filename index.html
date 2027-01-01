@@ -146,6 +146,7 @@
   #parents p { font-size: 16px; }
   #photoNote { font-size: 15px; }
   #photoLink { font-size: 15px; font-weight: bold; color: #27348b; }
+  #sendLink { font-size: 17px; font-weight: bold; color: #fff; background: #19b5a5; border: 3px solid #1b1b1f; border-radius: 14px; padding: 7px 14px; text-decoration: none; }
   #qText { width: 100%; box-sizing: border-box; height: 170px; margin-top: 8px; resize: none;
            font: 17px/1.4 "Chalkboard SE", "Comic Sans MS", sans-serif; border: 3px solid #1b1b1f;
            border-radius: 12px; padding: 8px 10px; -webkit-user-select: text; user-select: text; }
@@ -173,7 +174,7 @@
         background: #fff; color: #e8483f; }
   #mQ.mid { font-size: 42px; }
   #mQ.long { font-family: "Chalkboard SE", "Comic Sans MS", sans-serif; font-size: 23px; line-height: 1.3;
-             white-space: normal; color: #1b1b1f; }
+             white-space: normal; overflow-wrap: anywhere; color: #1b1b1f; }
   #mQ.long #mA { display: block; width: 170px; margin: 6px auto 0; font: 42px "Marker Felt", "Chalkboard SE", sans-serif; }
   .qrow.long img { display: none; }
   #mMsg { min-height: 52px; font-size: 18px; border-radius: 12px; padding: 4px 10px; display: flex;
@@ -373,16 +374,17 @@
          Put one question on each line. Word problems need <b>= answer</b> at the end.
          Answers must be whole numbers.</p>
       <div class="row">
-        <button class="small" id="photoBtn">📷 Upload photos of a book page</button>
+        <button class="small" id="photoBtn">📷 Upload photos of book pages</button>
         <input class="hidden" type="file" id="photoIn" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif" multiple>
         <span id="photoNote"></span>
-        <a class="hidden" id="photoLink" target="_blank" rel="noopener" href="https://claude.ai/artifact/PxfF7LS84wNQBG9HUbaUip">Open the Claude page</a>
+        <a class="hidden" id="photoLink" target="_blank" rel="noopener" href="https://claude.ai/artifact/PxfF7LS84wNQBG9HUbaUip">Open the Claude page to read photos</a>
       </div>
       <textarea id="qText" spellcheck="false" placeholder="24 × 3&#10;96 ÷ 8&#10;Sam has 4 bags with 6 apples in each bag. How many apples in all? = 24"></textarea>
       <p id="qNote"></p>
       <div class="row">
         <button class="small" id="useBtn">Use these questions ✔</button>
         <button class="small" id="randBtn" style="background:#cfe0ff">Use random questions</button>
+        <a class="hidden" id="sendLink" target="_blank" rel="noopener" href="https://kidzee.world/">🚀 Send to the game on kidzee.world</a>
       </div>
     </div>
   </div>
@@ -450,7 +452,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-1';
+const BUILD = '2027-01-01-2';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -986,16 +988,40 @@ function refreshNote() {
   n.textContent = r.errors.length ? r.errors[0] + (r.errors.length > 1 ? ` (and ${r.errors.length - 1} more to fix)` : '')
     : r.qs.length ? `${r.qs.length} question${r.qs.length > 1 ? 's' : ''} ready` + (r.qs.length === MAX_BOOK ? ` (the most for one game)` : '')
     : 'No questions yet.';
+  // on the Claude page: a link that carries these questions over to the game on kidzee.world
+  const send = $('sendLink'), ok = !!window.claude && !r.errors.length && r.qs.length > 0;
+  send.classList.toggle('hidden', !ok);
+  if (ok) send.href = 'https://kidzee.world/#q=' + encodeURIComponent(bookText(r.qs));
   return r;
 }
+const bookText = qs => qs.map(q => q.text.includes('?') || !/^\d+ [×÷+−] \d+$/.test(q.text) ? `${q.text} = ${q.ans}` : q.text).join('\n');
+// the parent's questions stay for this browser tab, so they are still there after the game reloads itself
+function keepBook() { try { custom.length ? sessionStorage.setItem('dm_book', bookText(custom)) : sessionStorage.removeItem('dm_book'); } catch (e) {} }
+// questions sent over from the Claude page arrive at the end of the address, after #q=
+function bookFromLink() {
+  let text = '';
+  try {
+    if (location.hash.startsWith('#q=')) {
+      text = decodeURIComponent(location.hash.slice(3)).slice(0, 20000);
+      history.replaceState(null, '', location.pathname + location.search);
+    } else if (!custom.length) text = sessionStorage.getItem('dm_book') || '';
+  } catch (e) {}
+  if (!text) return false;
+  const r = parseAll(text);
+  if (!r.qs.length) return false;
+  custom = r.qs; $('qText').value = bookText(r.qs); keepBook();
+  return true;
+}
+bookFromLink();
+addEventListener('hashchange', () => { if (bookFromLink() && S.state === 'title') showTitle(); });
 $('qText').addEventListener('input', refreshNote);
 $('parentBtn').onclick = () => { $('title').classList.add('hidden'); $('parents').classList.remove('hidden'); S.state = 'parents'; refreshNote(); };
 $('useBtn').onclick = () => {
   const r = refreshNote();
   if (r.errors.length) return;
-  custom = r.qs; $('parents').classList.add('hidden'); showTitle();
+  custom = r.qs; keepBook(); $('parents').classList.add('hidden'); showTitle();
 };
-$('randBtn').onclick = () => { custom = []; $('parents').classList.add('hidden'); showTitle(); };
+$('randBtn').onclick = () => { custom = []; keepBook(); $('parents').classList.add('hidden'); showTitle(); };
 
 // reading photos needs Claude, which is only there in the published copy of this page
 const PHOTO_PROMPT = `The image is a photo of a page from a children's math book or worksheet. List the math questions on it for a quiz game.
@@ -1059,14 +1085,14 @@ function photoError(e) {
 }
 $('photoBtn').onclick = () => {
   if (!window.claude || !window.claude.use) {            // a copy on the computer: Claude is not there
-    $('photoNote').textContent = 'Reading photos needs Claude, so it only works on the game\'s Claude page. Here you can type the questions.';
+    $('photoNote').textContent = 'Photos are read on the game\'s Claude page. Open it, upload the photos there, then tap "Send to the game" and the questions come back here. Or type the questions below.';
     $('photoLink').classList.remove('hidden');
     return;
   }
   $('photoIn').click();
 };
 $('photoIn').onchange = async e => {
-  const files = [...e.target.files].slice(0, 6);
+  const files = [...e.target.files].slice(0, 12);
   e.target.value = '';
   if (!files.length || reading) return;
   reading = true; $('photoBtn').disabled = true;
@@ -1085,7 +1111,7 @@ $('photoIn').onchange = async e => {
       if (lines.length) box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + lines.join('\n');
     } catch (err) { problem = photoError(err); }
   }
-  note.textContent = problem || (found ? `Found ${found} question${found > 1 ? 's' : ''}. Please check them and their answers below.`
+  note.textContent = problem || (found ? `Found ${found} question${found > 1 ? 's' : ''}. Please check them and their answers below. You can add more photos.`
                                        : 'No questions found in the photo. You can type them below.');
   reading = false; $('photoBtn').disabled = false;
   refreshNote();
@@ -1531,6 +1557,19 @@ function showEntry(shown) {
   const a = document.createElement('span');
   a.id = 'mA'; a.textContent = shown || M.entry || '?';
   box.appendChild(a);
+  // a long question (from a book) shrinks until it fits, so it never covers the words above or below it
+  const row = $('qRow'), card = $('mCard'), top = $('mText');
+  box.style.fontSize = ''; a.style.fontSize = ''; top.style.display = '';
+  if (!long) return;
+  const room = card.offsetParent ? card.offsetParent.clientHeight : 0;
+  const over = () => row.scrollHeight > row.clientHeight + 1 || box.scrollHeight > row.clientHeight + 1 || (room && card.offsetTop + card.offsetHeight > room - 6);
+  let size = parseFloat(getComputedStyle(box).fontSize), ans = parseFloat(getComputedStyle(a).fontSize);
+  for (let n = 0; n < 40 && over(); n++) {
+    if (size <= 20 && top.style.display !== 'none') { top.style.display = 'none'; continue; }   // still too long: the little line under the title makes room
+    if (size <= 13) break;
+    size -= 1; ans = Math.max(26, ans - 2);
+    box.style.fontSize = size + 'px'; a.style.fontSize = ans + 'px';
+  }
 }
 // how many book questions this stage's challenge gets (they are spread over the stages left)
 function bookShare() { return Math.ceil(queue.length / (STAGES.length - S.stage)); }
