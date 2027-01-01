@@ -454,7 +454,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-7';
+const BUILD = '2027-01-01-8';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3246,9 +3246,18 @@ function restoreAccount(p) {
     store.set('pid', p.id, i); store.set('trips', p.trips, i); store.set('stars', p.stars, i);
     if (p.avatar in NAMES) store.set('pilot', p.avatar, i);
   }
+  let extra = '';
+  if (p.owner) {                                         // an owner's link also gives back what was bought: every spaceship upgrade, pet and shop avatar
+    const full = {};
+    for (const k in UPGRADES) full[k] = UPGRADES[k].cost.length;
+    store.set('ups', JSON.stringify(full), i);
+    store.set('pets', JSON.stringify(Object.keys(PETS).filter(k => PETS[k].cost > 0)), i);
+    store.set('owned', JSON.stringify(Object.keys(SHOP)), i);
+    extra = ' Every spaceship upgrade, pet and shop avatar is back too.';
+  }
   current = i; saveAccounts(); loadAccount();
   net.sentAll = false; net.at = 0;
-  return `✅ ${p.name} is back on this device: level ${playerLevel().toLocaleString()} with ${bank.toLocaleString()} stars.`;
+  return `✅ ${p.name} is back on this device: level ${playerLevel().toLocaleString()} with ${bank.toLocaleString()} stars.` + extra;
 }
 addEventListener('load', () => {
   const m = /^#restore=(p[a-z0-9]{15})$/.exec(location.hash);
