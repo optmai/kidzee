@@ -453,7 +453,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-11';
+const BUILD = '2027-01-01-12';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2531,6 +2531,13 @@ function takeIn(d) {                                     // remember what the sc
     if (store.get('ownerfull', i)) continue;
     giveAll(i); store.set('ownerfull', '1', i);
     if (i === current) gave = true;
+  }
+  // BlackieWhite's best score was lost with the old save: put it back once (it was 20,000)
+  for (const i of readOwners()) {
+    if (accounts[i].toLowerCase() === 'blackiewhite' && (+store.get('best', i) || 0) < 20000) {
+      store.set('best', 20000, i);
+      if (i === current && S.state === 'title') setTimeout(() => { if (S.state === 'title') showTitle(); }, 0);
+    }
   }
   if (gave) { loadAccount(); giftNews = '👑 Owner gift: every spaceship upgrade, pet and shop avatar is yours!'; if (S.state === 'title') setTimeout(() => { if (S.state === 'title') showTitle(); }, 0); }
 }
