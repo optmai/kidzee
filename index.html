@@ -450,7 +450,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2026-12-31-1';
+const BUILD = '2027-01-01-1';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -1349,11 +1349,16 @@ function boom(x, y, color, n) {
 }
 function pop(x, y, text, color) { pops.push({ x, y, text, color: color || '#ffd23c', life: 1 }); }
 
+// King Grumble is as strong as the player: the harder your zaps hit and the more hearts you have, the more health he has
+function bossHp() {
+  const n = [1, 2, 3, 5][ups.multi], dmg = 1 + ups.power + rk * 2;
+  return Math.round(40 * dmg * (1 + (n - 1) * .7) * maxHearts() / 3);
+}
 function hurtShip() {
   if (ship.inv > 0) return;
   S.hearts--; ship.inv = 1.8; S.shake = .35;
   sfx.hit(); boom(ship.x, ship.y, '#ff8a3c', 18);
-  if (S.hearts <= 0) { orbs = []; setTimeout(() => { if (S.state === 'fly') startMath('repair'); }, 500); }
+  if (S.hearts <= 0) { orbs = []; setTimeout(() => { if (S.state === 'fly') startMath(S.boss ? 'rematch' : 'repair'); }, 500); }
 }
 function killEnemy(e) {
   const k = KINDS[e.type];
@@ -1427,10 +1432,10 @@ function updateFly(dt) {
       if (st.boss) {
         S.phase = 'boss';
         S.boss = spawn('boss', W + 120, 270);
-        S.boss.hp = S.boss.max = 36 + bossLevel() * 8;
+        S.boss.hp = S.boss.max = bossHp();
         S.boss.r = 62 * (1 + Math.min(5, bossLevel()) * .04);
         S.banner = { text: 'King Grumble!', t: 2.4,
-                     sub: trips ? `Level ${(trips + 1).toLocaleString()}: he is stronger this time!` : 'The biggest bad guy guards the Moon Gate!' };
+                     sub: `Level ${playerLevel().toLocaleString()}: the same level and just as strong as you!` };
       } else { S.phase = 'outro'; S.phaseT = 1.5; }
     }
   } else if (S.phase === 'boss' && !S.boss) {
@@ -1542,8 +1547,9 @@ function startMath(mode) {
   const count = qs.length === 1 ? '1 problem' : qs.length + ' problems';
   M = { mode, qs, i: 0, tries: 0, entry: '', marks: [], earned: 0, lock: false, done: false };
   const ch = STAGES[S.stage].ch;
-  $('mTitle').textContent = mode === 'repair' ? 'Shields Down!' : ch.title;
-  $('mText').textContent = mode === 'repair' ? 'The ship got bonked! Solve 1 problem to fix the shields.' : ch.text.replace('3 problems', count);
+  $('mTitle').textContent = mode === 'repair' ? 'Shields Down!' : mode === 'rematch' ? 'King Grumble Won!' : ch.title;
+  $('mText').textContent = mode === 'repair' ? 'The ship got bonked! Solve 1 problem to fix the shields.'
+    : mode === 'rematch' ? 'King Grumble beat you this time! Solve 3 problems to fix the ship, then try to beat him again.' : ch.text.replace('3 problems', count);
   $('mPilot').src = img[S.pilot].src;
   pad.classList.remove('hidden'); $('mNext').classList.add('hidden');
   $('qRow').classList.remove('hidden');
@@ -1592,7 +1598,10 @@ function nextQuestion() {
   M.done = true; showDots();
   pad.classList.add('hidden'); $('qRow').classList.add('hidden');
   const last = S.stage === STAGES.length - 1;
-  if (M.mode === 'repair') {
+  if (M.mode === 'rematch') {
+    setMsg('Ship fixed! King Grumble is back at full health. Try again!', 'good');
+    $('mNext').textContent = 'Fight King Grumble ⚔️';
+  } else if (M.mode === 'repair') {
     setMsg('Shields fixed! Back to the fight!', 'good');
     $('mNext').textContent = 'Keep flying ▶';
   } else {
@@ -1608,6 +1617,12 @@ function endMath() {
   M = null;
   $('math').classList.add('hidden');
   if (mode === 'repair') { S.hearts = maxHearts(); ship.inv = 2.5; S.state = 'fly'; }
+  else if (mode === 'rematch') {                         // the fight with King Grumble starts over
+    S.hearts = maxHearts(); ship.inv = 2.5; S.state = 'fly';
+    enemies = enemies.filter(e => e.type === 'boss'); orbs = []; shots = [];
+    if (S.boss) { S.boss.hp = S.boss.max = bossHp(); S.boss.x = W + 120; S.boss.shootT = 1.5; }
+    S.banner = { text: 'King Grumble!', t: 2, sub: 'Round 2: you can beat him!' };
+  }
   else afterChallenge();
 }
 function afterChallenge() {
@@ -1639,8 +1654,8 @@ function win() {
   }
   refreshRank();
   $('earthLine').textContent = `⬆️ You went up 5 levels: you are level ${playerLevel()} now!${rankNews} ` + (trips < EARTH_UPS.length
-      ? `🌍 Trip ${trips} done! Earth got cooler: now it has ${EARTH_UPS[trips]}. King Grumble will be stronger next time!`
-      : `🌍 Trip ${trips} done! Earth is as cool as it gets. King Grumble will be even stronger next time!`);
+      ? `🌍 Trip ${trips} done! Earth got cooler: now it has ${EARTH_UPS[trips]}. King Grumble will level up with you!`
+      : `🌍 Trip ${trips} done! Earth is as cool as it gets. King Grumble will level up with you!`);
   $('winPilot').src = img[S.pilot].src;
   $('win').classList.remove('hidden');
   sfx.win();
@@ -2062,7 +2077,7 @@ function drawHUD() {
   // right side
   g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = 'bold 18px "Chalkboard SE","Comic Sans MS",sans-serif';
   if (S.boss) {
-    g.fillText('King Grumble' + (trips ? ' Lv ' + (trips + 1) : ''), W - 124, 22);
+    g.fillText('King Grumble Lv ' + playerLevel().toLocaleString(), W - 124, 22);
     g.fillStyle = '#3a2030'; g.fillRect(W - 116, 13, 104, 18);
     g.fillStyle = '#ff5d8f'; g.fillRect(W - 114, 15, 100 * S.boss.hp / S.boss.max, 14);
   } else if (S.state === 'fly' && (S.phase === 'fight' || S.phase === 'intro')) {
