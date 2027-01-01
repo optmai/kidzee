@@ -371,7 +371,7 @@
   <div id="parents" class="screen hidden">
     <div class="card">
       <h2>Parents: add math questions</h2>
-      <p>The game will ask these questions in this session instead of random ones.
+      <p>The game asks these questions first, 3 in each round, and fills up with random ones for the grade you pick.
          Put one question on each line. Word problems need <b>= answer</b> at the end.
          Answers must be whole numbers.</p>
       <div class="row">
@@ -453,7 +453,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-4';
+const BUILD = '2027-01-01-5';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -950,7 +950,8 @@ function makeQ(grade, level, slot) {
 
 /* ---------- questions from a book (typed in, or read from photos by Claude) ---------- */
 let custom = [];                    // the parent's questions for this session
-let queue = [];                     // the ones still to ask in this game
+let queue = [];                     // the ones not asked yet: each round of 3 takes its first questions from here, then random ones fill it up
+function setBook(qs) { custom = qs; queue = qs.slice(); }
 const MAX_BOOK = 60;
 function fromLine(line) {
   line = line.replace(/^\s*(?:\d+[.)]|[-•*])\s+/, '').trim();          // "3." or "-" in front
@@ -1010,7 +1011,7 @@ function bookFromLink() {
   if (!text) return false;
   const r = parseAll(text);
   if (!r.qs.length) return false;
-  custom = r.qs; $('qText').value = bookText(r.qs); keepBook();
+  setBook(r.qs); $('qText').value = bookText(r.qs); keepBook();
   return true;
 }
 bookFromLink();
@@ -1027,9 +1028,9 @@ $('parentBtn').onclick = () => { $('title').classList.add('hidden'); $('parents'
 $('useBtn').onclick = () => {
   const r = refreshNote();
   if (r.errors.length) return;
-  custom = r.qs; keepBook(); $('parents').classList.add('hidden'); showTitle();
+  setBook(r.qs); keepBook(); $('parents').classList.add('hidden'); showTitle();
 };
-$('randBtn').onclick = () => { custom = []; keepBook(); $('parents').classList.add('hidden'); showTitle(); };
+$('randBtn').onclick = () => { setBook([]); keepBook(); $('parents').classList.add('hidden'); showTitle(); };
 
 // reading photos needs Claude, which is only there in the published copy of this page
 const PHOTO_PROMPT = `The image is a photo of a page from a children's math book or worksheet. List the math questions on it for a quiz game.
@@ -1353,7 +1354,7 @@ function newGame(pilot) {
   store.set('pilot', pilot);                             // the avatar this player used last, for the leaderboard
   S.score = 0; S.hearts = maxHearts(); S.totalKills = 0; S.asked = 0; S.firstTry = 0; S.streak = 0;
   ship.x = 150; ship.y = 270; ship.inv = 0;
-  queue = custom.slice(); S.book = custom.length;
+  S.book = 0;                                            // how many questions from the parent's book this game has asked
   startStage(0);
 }
 function startStage(i) {
@@ -1477,8 +1478,7 @@ function updateFly(dt) {
     enemies = []; orbs = [];
     S.phase = 'outro'; S.phaseT = 2;
   } else if (S.phase === 'outro' && S.phaseT <= 0 && S.hearts > 0) {
-    if (S.book && !bookShare()) afterChallenge();      // no book questions left for this stop
-    else startMath('challenge');
+    startMath('challenge');
     return;
   }
 
@@ -1579,7 +1579,7 @@ function showEntry(shown) {
   }
 }
 // how many book questions this stage's challenge gets (they are spread over the stages left)
-function bookShare() { return Math.ceil(queue.length / (STAGES.length - S.stage)); }
+
 function setMsg(text, cls) { const m = $('mMsg'); m.textContent = text; m.className = cls || ''; }
 function showDots() {
   if (M.qs.length > 8) { $('dots').textContent = M.done ? '⭐' : `Question ${M.i + 1} of ${M.qs.length}`; return; }
@@ -1589,7 +1589,12 @@ function showDots() {
 function startMath(mode) {
   const level = S.stage + 1;
   const slots = mode === 'repair' ? [-1] : [0, 1, 2];
-  const qs = mode === 'challenge' && S.book ? queue.splice(0, bookShare()) : slots.map(n => makeQ(S.grade, level, n));
+  const qs = slots.map(n => makeQ(S.grade, level, n));
+  if (mode === 'challenge') {                            // the parent's questions come first, and random ones fill the round up to 3
+    const mine = queue.splice(0, qs.length);
+    mine.forEach((q, i) => { qs[i] = q; });
+    S.book += mine.length;
+  }
   const count = qs.length === 1 ? '1 problem' : qs.length + ' problems';
   M = { mode, qs, i: 0, tries: 0, entry: '', marks: [], earned: 0, lock: false, done: false };
   const ch = STAGES[S.stage].ch;
@@ -1690,7 +1695,7 @@ function win() {
     `<span>Stars earned (points + ${LANDING_BONUS} for landing)</span><b>⭐ ${S.score + LANDING_BONUS}</b>` +
     `<span>Stars saved up for the shops</span><b>⭐ ${bank + S.score + LANDING_BONUS}</b>`;
   bank += S.score + LANDING_BONUS; saveShop();
-  $('rank').textContent = (S.book ? `🎉 Great work! You finished all ${S.book} questions from your book! ` : '') + (S.score > best && best > 0 ? 'New high score! ' : '') +
+  $('rank').textContent = (S.book ? `🎉 Great work! You answered ${S.book} question${S.book > 1 ? 's' : ''} from your book` + (queue.length ? ` (${queue.length} more next time)! ` : '! ') : '') + (S.score > best && best > 0 ? 'New high score! ' : '') +
     (pct >= .9 ? '⭐⭐⭐ Math Superstar!' : pct >= .6 ? '⭐⭐ Space Ace!' : '⭐ Brave Explorer!');
   trips++;
   store.set('trips', trips);
@@ -3212,7 +3217,8 @@ function showTitle() {
   }
   row.style.setProperty('--gap', gap + 'px');
   row.style.setProperty('--w', Math.min(126, Math.floor((684 - gap * (n - 1)) / n)) + 'px');
-  $('qMode').textContent = (custom.length ? `Using ${custom.length} question${custom.length > 1 ? 's' : ''} from your book`
+  $('qMode').textContent = (queue.length ? `${queue.length} question${queue.length > 1 ? 's' : ''} from your book come first, then random ${ORD[S.grade]} ones`
+                                          : custom.length ? `All ${custom.length} book questions are done · now random ${ORD[S.grade]} questions`
                                           : `Using random ${ORD[S.grade]} questions`) + (best ? ` · Best score so far: ${best}` : '');
   if (SERVER_URL && net.taken.includes(pid(current))) $('qMode').textContent = `⚠️ Another player on the server is already called ${accounts[current]}. Change your name (top right) to join the server.`;
   else if (giftNews) $('qMode').textContent = giftNews;
@@ -3226,7 +3232,7 @@ function boot(d) {
   if (d && typeof d.qText === 'string') {
     $('qText').value = d.qText;
     const r = parseAll(d.qText);
-    if (d.using && !r.errors.length) custom = r.qs;
+    if (d.using && !r.errors.length) setBook(r.qs);
   }
   showTitle();
 }
