@@ -93,7 +93,8 @@
   #bankLine { font-size: 18px; color: #27348b; }
   .item.own { background: #c9f3ec; }
   .item button.fly { background: #19b5a5; color: #fff; }
-  #qMode { font-size: 15px; }
+  #qMode { font-size: 15px; margin: 4px 0 0; }
+  #bestLine { font-size: 16px; font-weight: bold; color: #27348b; margin: 2px 0 0; }
   #grades { margin-top: 8px; font-size: 17px; font-weight: bold; gap: 8px; }
   #grades button { font-size: 16px; font-weight: bold; padding: 3px 12px; background: #fff; border-width: 3px; }
   #grades button.on { background: #ffd23c; }
@@ -453,7 +454,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-6';
+const BUILD = '2027-01-01-7';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3205,7 +3206,7 @@ function showTitle() {
   $('friendDot').textContent = asking; $('friendDot').classList.toggle('hidden', !asking);
   refreshRank();
   $('lvBadge').textContent = `Level ${playerLevel()}` + (rk ? `\n${['🛡️ Admin', '⚔️ Super Admin', '👑 Owner'][rk - 1]}` : '');
-  $('bestLine').textContent = '';
+  $('bestLine').textContent = best ? `🏆 Best score: ${best.toLocaleString()}` : '🏆 Best score: none yet. Fly to Earth to set one!';
   document.querySelectorAll('#grades button').forEach(b => b.classList.toggle('on', +b.dataset.grade === S.grade));
   $('bankLine').textContent = `⭐ ${bank} stars`;
   // the equipped shop avatar joins the four pilots, and the cards shrink so they fit in one row
@@ -3221,7 +3222,7 @@ function showTitle() {
   row.style.setProperty('--w', Math.min(126, Math.floor((684 - gap * (n - 1)) / n)) + 'px');
   $('qMode').textContent = (queue.length ? `${queue.length} question${queue.length > 1 ? 's' : ''} from your book come first, then random ${ORD[S.grade]} ones`
                                           : custom.length ? `All ${custom.length} book questions are done · now random ${ORD[S.grade]} questions`
-                                          : `Using random ${ORD[S.grade]} questions`) + (best ? ` · Best score so far: ${best}` : '');
+                                          : `Using random ${ORD[S.grade]} questions`);
   if (SERVER_URL && net.taken.includes(pid(current))) $('qMode').textContent = `⚠️ Another player on the server is already called ${accounts[current]}. Change your name (top right) to join the server.`;
   else if (giftNews) $('qMode').textContent = giftNews;
   else if (!savesWork && !window.claude) $('qMode').textContent = '⚠️ This browser is not saving the game, so players and stars will be gone when the page closes. Use a normal tab (not private), or free up some space.';
