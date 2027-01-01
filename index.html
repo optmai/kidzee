@@ -453,7 +453,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-5';
+const BUILD = '2027-01-01-6';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -462,7 +462,7 @@ function checkVersion() {
     try { seen = sessionStorage.getItem('dm_seen'); } catch (e) {}
     if (!/^[\w.-]{1,40}$/.test(v) || v === BUILD || seen === v) return;      // up to date, or already tried once this visit
     try { sessionStorage.setItem('dm_seen', v); } catch (e) { return; }
-    location.replace(location.pathname + '?v=' + v);
+    location.replace(location.pathname + '?v=' + v + location.hash);
   }).catch(() => {});
 }
 checkVersion();
@@ -1180,6 +1180,8 @@ try {
     if (k && k.startsWith('dm_')) mem[k] = localStorage.getItem(k);
   }
 } catch (e) {}
+let savesWork = true;                                    // false when this browser refuses to keep anything (a private tab, or storage switched off or full)
+try { localStorage.setItem('dm_test', '1'); savesWork = localStorage.getItem('dm_test') === '1'; localStorage.removeItem('dm_test'); } catch (e) { savesWork = false; }
 const bootRev = +mem.dm_rev || 0;                        // how new this browser's copy was when the page opened
 function keepLocal(k) { try { localStorage.setItem(k, mem[k]); } catch (e) {} }
 function memSet(k, v) {
@@ -3222,9 +3224,40 @@ function showTitle() {
                                           : `Using random ${ORD[S.grade]} questions`) + (best ? ` · Best score so far: ${best}` : '');
   if (SERVER_URL && net.taken.includes(pid(current))) $('qMode').textContent = `⚠️ Another player on the server is already called ${accounts[current]}. Change your name (top right) to join the server.`;
   else if (giftNews) $('qMode').textContent = giftNews;
+  else if (!savesWork && !window.claude) $('qMode').textContent = '⚠️ This browser is not saving the game, so players and stars will be gone when the page closes. Use a normal tab (not private), or free up some space.';
   sync();
   $('title').classList.remove('hidden');
 }
+// ----- getting a lost account back: a link ending in #restore=<the account's scoreboard id> rebuilds it on this device
+// from what the scoreboard remembers (name, level, stars). Things that were bought are not on the scoreboard.
+function restoreAccount(p) {
+  if (!p || !/^p[a-z0-9]{15}$/.test(p.id)) return 'That account was not found on the server.';
+  let i = accounts.findIndex((n, k) => store.get('pid', k) === p.id);
+  if (i < 0) {
+    i = accounts.findIndex((n, k) => /^player \d+$/i.test(n) && !+store.get('trips', k) && !+store.get('stars', k));   // an empty starter account makes room
+    if (i < 0) {
+      if (accounts.length >= 6) return 'There is no room for another account here. Remove one first, then open the link again.';
+      accounts.push(''); i = accounts.length - 1;
+    }
+    const was = accountData(i);
+    for (const key in was) memSet(keyFor(key, i), '');
+    accounts[i] = p.name;
+    store.set('pid', p.id, i); store.set('trips', p.trips, i); store.set('stars', p.stars, i);
+    if (p.avatar in NAMES) store.set('pilot', p.avatar, i);
+  }
+  current = i; saveAccounts(); loadAccount();
+  net.sentAll = false; net.at = 0;
+  return `✅ ${p.name} is back on this device: level ${playerLevel().toLocaleString()} with ${bank.toLocaleString()} stars.`;
+}
+addEventListener('load', () => {
+  const m = /^#restore=(p[a-z0-9]{15})$/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (!SERVER_URL) return;
+  const done = text => { giftNews = text; if (S.state === 'title') showTitle(); };
+  call({ a: 'list' }).then(d => { takeIn(d); const text = restoreAccount(net.players.find(p => p.id === m[1])); takeIn(d); loadAccount(); done(text); sync(true); },
+                           () => done('The server did not answer. Open the link again in a moment.'));
+});
 // when the published page is updated while open, keep the parent's questions
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ qText: $('qText').value, using: custom.length > 0 }));
