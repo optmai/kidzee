@@ -454,7 +454,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-9';
+const BUILD = '2027-01-01-10';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -3270,6 +3270,19 @@ function restoreAccount(p) {
   net.sentAll = false; net.at = 0;
   return `✅ ${p.name} is back on this device: level ${playerLevel().toLocaleString()} with ${bank.toLocaleString()} stars.` + extra;
 }
+// a lost best score can be put back on an owner's account with a link ending in #best=<score> (it only ever goes up)
+addEventListener('load', () => {
+  const m = /^#best=(\d{1,7})$/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  const put = () => {
+    if (!readOwners().includes(current)) return false;
+    if (+m[1] > (+store.get('best') || 0)) store.set('best', +m[1]);
+    if (S.state === 'title') showTitle();
+    return true;
+  };
+  if (!put()) { let n = 0; const t = setInterval(() => { if (put() || ++n > 20) clearInterval(t); }, 1000); }   // owner status arrives with the first scoreboard answer
+});
 addEventListener('load', () => {
   const m = /^#restore=(p[a-z0-9]{15})$/.exec(location.hash);
   if (!m) return;
