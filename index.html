@@ -166,14 +166,15 @@
   /* math */
   #math { justify-content: flex-start; padding-left: 24px; }
   #math .card { width: 610px; margin-top: 44px; padding: 12px 20px 14px; }
-  #mText { min-height: 26px; }
+  #mText { display: none; }                       /* no extra words above the question: kids read them as part of it */
+  #math h2 { font-size: 24px; margin: 2px 0 4px; }
   .qrow { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 4px 0; }
   .qrow img { height: 110px; }
   #mQ { font-family: "Marker Felt", "Chalkboard SE", sans-serif; font-size: 58px; color: #27348b; white-space: nowrap; }
   #mA { display: inline-block; min-width: 110px; padding: 0 10px; border: 4px dashed #27348b; border-radius: 14px;
         background: #fff; color: #e8483f; }
   #mQ.mid { font-size: 42px; }
-  #mQ.long { font-family: "Chalkboard SE", "Comic Sans MS", sans-serif; font-size: 23px; line-height: 1.3;
+  #mQ.long { font-family: "Chalkboard SE", "Comic Sans MS", sans-serif; font-size: 31px; line-height: 1.25;
              white-space: normal; overflow-wrap: anywhere; color: #1b1b1f; }
   #mQ.long #mA { display: block; width: 170px; margin: 6px auto 0; font: 42px "Marker Felt", "Chalkboard SE", sans-serif; }
   .qrow.long img { display: none; }
@@ -182,7 +183,7 @@
   #mMsg.good { background: #c9f3ec; font-weight: bold; font-size: 24px; }
   #mMsg.bad { background: #ffe1dc; }
   #pad { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 10px; }
-  #pad button { font-size: 28px; font-weight: bold; height: 52px; background: #cfe0ff; }
+  #pad button { font-size: 26px; font-weight: bold; height: 44px; background: #cfe0ff; }
   #pad button.go { background: #19b5a5; color: #fff; grid-column: span 2; }
   #pad button.del { background: #ff8a3c; }
   #dots { margin-top: 8px; font-size: 24px; letter-spacing: 6px; }
@@ -190,19 +191,19 @@
   body.phone #math { padding: 0; justify-content: center; }
   body.phone #math .card { width: auto; margin: 0; position: absolute; inset: 8px 44px 14px; padding: 8px 24px 10px;
                            display: flex; flex-direction: column; justify-content: space-between; }
-  body.phone #math h2 { font-size: 30px; margin: 0; }
+  body.phone #math h2 { font-size: 24px; margin: 0; }
   body.phone #mText { font-size: 21px; margin: 2px 0; }
   body.phone .qrow { flex: 1; min-height: 0; gap: 24px; }
   body.phone .qrow img { height: 150px; }
   body.phone #mQ { font-size: 88px; }
   body.phone #mA { min-width: 160px; }
   body.phone #mQ.mid { font-size: 62px; }
-  body.phone #mQ.long { font-size: 31px; line-height: 1.25; }
+  body.phone #mQ.long { font-size: 46px; line-height: 1.2; }
   body.phone #mQ.long #mA { width: 220px; font-size: 54px; }
   body.phone #mMsg { min-height: 56px; font-size: 24px; }
   body.phone #mMsg.good { font-size: 30px; }
   body.phone #pad { gap: 10px; }
-  body.phone #pad button { height: 72px; font-size: 38px; }
+  body.phone #pad button { height: 54px; font-size: 32px; }
   body.phone #mNext { font-size: 30px; padding: 12px 30px; align-self: center; }
   body.phone #dots { margin-top: 4px; font-size: 28px; }
   .shake { animation: shake .35s; }
@@ -452,7 +453,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-3';
+const BUILD = '2027-01-01-4';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -1572,8 +1573,7 @@ function showEntry(shown) {
   const over = () => row.scrollHeight > row.clientHeight + 1 || box.scrollHeight > row.clientHeight + 1 || (room && card.offsetTop + card.offsetHeight > room - 6);
   let size = parseFloat(getComputedStyle(box).fontSize), ans = parseFloat(getComputedStyle(a).fontSize);
   for (let n = 0; n < 40 && over(); n++) {
-    if (size <= 20 && top.style.display !== 'none') { top.style.display = 'none'; continue; }   // still too long: the little line under the title makes room
-    if (size <= 13) break;
+    if (size <= 14) break;
     size -= 1; ans = Math.max(26, ans - 2);
     box.style.fontSize = size + 'px'; a.style.fontSize = ans + 'px';
   }
@@ -1593,7 +1593,7 @@ function startMath(mode) {
   const count = qs.length === 1 ? '1 problem' : qs.length + ' problems';
   M = { mode, qs, i: 0, tries: 0, entry: '', marks: [], earned: 0, lock: false, done: false };
   const ch = STAGES[S.stage].ch;
-  $('mTitle').textContent = mode === 'repair' ? 'Shields Down!' : mode === 'rematch' ? 'King Grumble Won!' : ch.title;
+  $('mTitle').textContent = mode === 'repair' ? 'Shields Down!' : mode === 'rematch' ? 'King Grumble won! Solve 3 to fight him again' : ch.title;
   $('mText').textContent = mode === 'repair' ? 'The ship got bonked! Solve 1 problem to fix the shields.'
     : mode === 'rematch' ? 'King Grumble beat you this time! Solve 3 problems to fix the ship, then try to beat him again.' : ch.text.replace('3 problems', count);
   $('mPilot').src = img[S.pilot].src;
