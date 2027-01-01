@@ -377,7 +377,7 @@
         <button class="small" id="photoBtn">📷 Upload photos of book pages</button>
         <input class="hidden" type="file" id="photoIn" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif" multiple>
         <span id="photoNote"></span>
-        <a class="hidden" id="photoLink" target="_blank" rel="noopener" href="https://claude.ai/artifact/PxfF7LS84wNQBG9HUbaUip">Open the Claude page to read photos</a>
+        <a class="hidden" id="photoLink" target="_blank" rel="noopener" href="https://claude.ai/artifact/PxfF7LS84wNQBG9HUbaUip#parents">Open the Claude page to read photos</a>
       </div>
       <textarea id="qText" spellcheck="false" placeholder="24 × 3&#10;96 ÷ 8&#10;Sam has 4 bags with 6 apples in each bag. How many apples in all? = 24"></textarea>
       <p id="qNote"></p>
@@ -452,7 +452,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-2';
+const BUILD = '2027-01-01-3';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -1013,7 +1013,14 @@ function bookFromLink() {
   return true;
 }
 bookFromLink();
-addEventListener('hashchange', () => { if (bookFromLink() && S.state === 'title') showTitle(); });
+addEventListener('hashchange', () => { if (bookFromLink() && S.state === 'title') showTitle(); openParents(); });
+// the link from kidzee.world ends in #parents: go straight to the parents' page, not the front page
+function openParents() {
+  if (location.hash !== '#parents' || S.state !== 'title') return;
+  $('tut').classList.add('hidden');
+  $('parentBtn').onclick();
+}
+addEventListener('load', () => setTimeout(openParents, 0));
 $('qText').addEventListener('input', refreshNote);
 $('parentBtn').onclick = () => { $('title').classList.add('hidden'); $('parents').classList.remove('hidden'); S.state = 'parents'; refreshNote(); };
 $('useBtn').onclick = () => {
