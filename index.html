@@ -454,7 +454,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-8';
+const BUILD = '2027-01-01-9';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2526,6 +2526,21 @@ function takeIn(d) {                                     // remember what the sc
   net.ok = true; net.at = Date.now();
   // the scoreboard decides who the two owners are
   memSet('dm_owners', JSON.stringify(net.players.filter(p => p.owner && p.i >= 0).map(p => p.i)));
+  // an owner has everything in the shops: given once, as soon as the scoreboard says this account is an owner
+  let gave = false;
+  for (const i of readOwners()) {
+    if (store.get('ownerfull', i)) continue;
+    giveAll(i); store.set('ownerfull', '1', i);
+    if (i === current) gave = true;
+  }
+  if (gave) { loadAccount(); giftNews = '👑 Owner gift: every spaceship upgrade, pet and shop avatar is yours!'; if (S.state === 'title') setTimeout(() => { if (S.state === 'title') showTitle(); }, 0); }
+}
+function giveAll(i) {                                    // every spaceship upgrade at its top level, every pet and every shop avatar
+  const full = {};
+  for (const k in UPGRADES) full[k] = UPGRADES[k].cost.length;
+  store.set('ups', JSON.stringify(full), i);
+  store.set('pets', JSON.stringify(Object.keys(PETS).filter(k => PETS[k].cost > 0)), i);
+  store.set('owned', JSON.stringify(Object.keys(SHOP)), i);
 }
 // gifts from other devices wait in an inbox until the front page is showing, then they are opened
 function openInbox() {
@@ -3248,11 +3263,7 @@ function restoreAccount(p) {
   }
   let extra = '';
   if (p.owner) {                                         // an owner's link also gives back what was bought: every spaceship upgrade, pet and shop avatar
-    const full = {};
-    for (const k in UPGRADES) full[k] = UPGRADES[k].cost.length;
-    store.set('ups', JSON.stringify(full), i);
-    store.set('pets', JSON.stringify(Object.keys(PETS).filter(k => PETS[k].cost > 0)), i);
-    store.set('owned', JSON.stringify(Object.keys(SHOP)), i);
+    giveAll(i); store.set('ownerfull', '1', i);
     extra = ' Every spaceship upgrade, pet and shop avatar is back too.';
   }
   current = i; saveAccounts(); loadAccount();
