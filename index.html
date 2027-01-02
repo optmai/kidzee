@@ -453,7 +453,7 @@ let W = 960, VH = 540, PAD = 0;     // the picture grows wider (W) or taller (VH
 const $ = id => document.getElementById(id);
 // The website checks for a newer version each time it opens and loads it by itself, so nobody is stuck on an old saved copy.
 // BUILD must match version.txt: change both together with every update.
-const BUILD = '2027-01-01-12';
+const BUILD = '2027-01-01-13';
 function checkVersion() {
   if (window.claude || !location.protocol.startsWith('http')) return;
   fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(v => {
@@ -2539,7 +2539,21 @@ function takeIn(d) {                                     // remember what the sc
       if (i === current && S.state === 'title') setTimeout(() => { if (S.state === 'title') showTitle(); }, 0);
     }
   }
+  healFriends();
   if (gave) { loadAccount(); giftNews = '👑 Owner gift: every spaceship upgrade, pet and shop avatar is yours!'; if (S.state === 'title') setTimeout(() => { if (S.state === 'title') showTitle(); }, 0); }
+}
+// A player whose save was lost has an empty friend list, while their friends still have them. So once, every account
+// tells each of its friends "we are friends" again, and the friend's game puts the name back if it is missing.
+function healFriends() {
+  if (!SERVER_URL) return;
+  accounts.forEach((name, i) => {
+    if (store.get('fheal', i) || net.taken.includes(pid(i))) return;
+    store.set('fheal', '1', i);
+    for (const f of friendsOf(i)) {
+      const p = net.players.find(x => (f.id && x.id === f.id) || low(x.name) === low(f.name));
+      if (p && p.i < 0) call({ a: 'gift', fromName: name, to: p.id, kind: 'pet', item: 'friendyes', n: 1 }).catch(() => {});
+    }
+  });
 }
 function giveAll(i) {                                    // every spaceship upgrade at its top level, every pet and every shop avatar
   const full = {};
@@ -2573,7 +2587,8 @@ function openInbox() {
     if (g.kind === 'pet' && (item === 'friend' || item === 'friendyes')) {       // a friend request, or a "yes" to one of ours
       const who = from.replace(/\s+/g, ' ').trim(), whose = i === current ? 'your' : accounts[i] + "'s";
       if (!who) continue;
-      const r = item === 'friendyes' ? (addFriend(i, who), 'friends') : friendAsk(i, who);
+      const had = friendsOf(i).some(f => low(f.name) === low(who));
+      const r = item === 'friendyes' ? (addFriend(i, who), had ? 'already' : 'friends') : friendAsk(i, who);
       if (r === 'friends') news.push(`👫 ${who} is ${whose} friend now!`);
       else if (r === 'asked') news.push(`👫 ${who} wants to be ${whose} friend! Open Friends to answer.`);
       continue;
